@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tuneget: YouTube and Spotify downloader</title><link rel="icon" href="icon.png">
+<meta name="description" content="Tuneget downloads YouTube videos and playlists and Spotify tracks with a premium app window and a full terminal. Personal use.">
+<style>
+:root{--bg:#07080f;--card:#12162a;--line:#262d4a;--tx:#eef1fa;--mut:#9aa3c4;--a:#7c5cff;--b:#22d3ee}
+*{box-sizing:border-box}html{scroll-behavior:smooth;background:#07080f;color-scheme:dark}
+body{margin:0;background:radial-gradient(900px 500px at 15% -10%,#2a1d6e55,transparent),radial-gradient(800px 500px at 100% 0,#0e7490444,transparent),var(--bg);color:var(--tx);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.w{max-width:1040px;margin:0 auto;padding:0 22px}
+nav{display:flex;align-items:center;gap:12px;padding:22px 0}nav img{width:38px;height:38px;border-radius:11px}nav b{font-size:19px}nav .sp{flex:1}nav a{color:var(--mut);text-decoration:none;margin-left:18px;font-size:14px}nav a:hover{color:var(--tx)}
+.hero{text-align:center;padding:54px 0 30px}.hero img.ic{width:132px;height:132px;border-radius:30px;box-shadow:0 20px 70px #7c5cff55;animation:fl 5s ease-in-out infinite}
+@keyframes fl{50%{transform:translateY(-8px)}}
+h1{font-size:clamp(38px,7vw,64px);line-height:1.05;margin:26px 0 12px;letter-spacing:-.03em;background:linear-gradient(90deg,#fff,#b9a8ff 55%,#22d3ee);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{max-width:640px;margin:0 auto;color:var(--mut);font-size:19px}
+.cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:28px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--tx);text-decoration:none;font-weight:700;transition:.2s}
+.btn:hover{transform:translateY(-2px);border-color:var(--a)}.btn.p{background:linear-gradient(135deg,var(--a),var(--b));border:0;color:#fff;box-shadow:0 10px 30px #7c5cff55}
+.btn.off{opacity:.55;pointer-events:none}
+section{padding:46px 0}h2{font-size:30px;margin:0 0 6px;letter-spacing:-.02em}.sub{color:var(--mut);margin:0 0 26px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}.card h3{margin:0 0 6px;font-size:17px}.card p{margin:0;color:var(--mut);font-size:15px}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:18px}
+.shot{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px}.shot img{width:100%;border-radius:12px;display:block}.shot span{display:block;color:var(--mut);font-size:13px;margin-top:8px}
+.note{border-left:3px solid var(--b);background:#22d3ee14;padding:12px 16px;border-radius:0 12px 12px 0;color:var(--mut);font-size:14px;margin:18px 0}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}.dl .card{display:flex;flex-direction:column;gap:12px}
+pre{background:#0b0e1c;border:1px solid var(--line);border-radius:14px;padding:14px 16px;overflow:auto;color:#cfe8ff;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:9px 8px;text-align:left}th{color:var(--mut)}
+footer{border-top:1px solid var(--line);margin-top:30px;padding:28px 0 50px;color:var(--mut);font-size:14px;text-align:center}
+@media(max-width:560px){.shots{grid-template-columns:1fr}nav a{display:none}}
+</style></head><body><div class="w">
+<nav><img src="icon.png" alt=""><b>Tuneget</b><span class="sp"></span><a href="#features">Features</a><a href="#screens">Screens</a><a href="#download">Download</a><a href="#terminal">Terminal</a></nav>
+<div class="hero"><img class="ic" src="icon.png" alt="Tuneget icon"><h1>Paste a link.<br>Get the file.</h1>
+<p>Tuneget downloads YouTube videos, playlists and Spotify tracks with a clean app window and a full terminal. Preview first, queue playlists, stay in control.</p>
+<div class="cta"><a class="btn p" href="#download">Download</a><a class="btn" href="#terminal">Install from terminal</a></div></div>
+
+<section id="features"><h2>What it does</h2><p class="sub">One engine behind the app window and the terminal.</p><div class="grid">
+<div class="card"><h3>Videos and playlists</h3><p>Many links at once, best quality down to 240p, or audio only as mp3, m4a or opus.</p></div>
+<div class="card"><h3>Preview before you download</h3><p>A Preview button next to every pasted link shows the title, thumbnail, item list and count first.</p></div>
+<div class="card"><h3>Playlists that fold</h3><p>Each playlist in the queue shows its own progress, folds smoothly and remembers its state.</p></div>
+<div class="card"><h3>Spotify</h3><p>Tracks, albums and public playlists, matched and downloaded through spotdl.</p></div>
+<div class="card"><h3>Subscriptions and schedule</h3><p>Follow a channel to get new videos, or start a download later at a time you choose.</p></div>
+<div class="card"><h3>Self test and updates</h3><p>One button checks video, playlist, mp3, subtitles and chapters on your machine. The app tells you when a new version is out.</p></div></div></section>
+
+<section id="screens"><h2>Screens</h2><p class="sub">The real interface, dark and light.</p>
+<div class="note">Honest label: these images are renders of the real Tuneget interface taken on a <b>Linux</b> computer in headless Chrome. They are not photos of Windows or a phone. The queue entries in them are simulated so there is something to show.</div>
+<div class="shots">
+<div class="shot"><img src="link_dark.png" alt="Link tab, dark" loading="lazy"><span>Link tab with per-link Preview (Linux render, dark)</span></div>
+<div class="shot"><img src="preview_dark.png" alt="Preview panel" loading="lazy"><span>Preview panel: playlist, thumbnails, item list (Linux render)</span></div>
+<div class="shot"><img src="groups_dark.png" alt="Collapsible playlists" loading="lazy"><span>Collapsible playlists with progress (Linux render)</span></div>
+<div class="shot"><img src="link_light.png" alt="Link tab, light" loading="lazy"><span>Light theme (Linux render)</span></div>
+<div class="shot"><img src="health_dark.png" alt="Health tab" loading="lazy"><span>Health tab with self test (Linux render)</span></div>
+<div class="shot"><img src="spotify_dark.png" alt="Spotify tab" loading="lazy"><span>Spotify tab (Linux render)</span></div>
+<div class="shot" style="grid-column:1/-1"><img src="tuneget-demo.gif" alt="Short demo" loading="lazy"><span>Short recording of the real UI on Linux (simulated queue, no real downloads)</span></div>
+</div></section>
+
+<section id="download"><h2>Download</h2><p class="sub">Version <b id="ver">1.0.4</b>. Built by GitHub Actions.</p><div class="dl">
+<div class="card"><h3>Windows</h3><p>tuneget.exe, no Python needed.</p><a class="btn p" id="dw" href="https://github.com/BN-Nasser/Tuneget/releases/latest/download/tuneget.exe">Download for Windows</a></div>
+<div class="card"><h3>Linux</h3><p>Single binary. Run <code>chmod +x tuneget</code> first.</p><a class="btn p" id="dl" href="https://github.com/BN-Nasser/Tuneget/releases/latest/download/tuneget">Download for Linux</a></div>
+<div class="card"><h3>Android</h3><p id="apkt">The APK will appear here when it is published.</p><a class="btn off" id="da" href="#">Android APK</a></div></div>
+<p class="sub" style="margin-top:16px">Tuneget needs ffmpeg for mp3, subtitles and chapters. Windows: <code>winget install ffmpeg</code>.</p></section>
+
+<section id="terminal"><h2>Terminal</h2><p class="sub">Run <code>tuneget</code> without arguments for a menu. Add <code>--help</code> to any command.</p>
+<pre>tuneget ui                      # open the app window
+tuneget get LINK1 LINK2 -a -f mp3 -b 320 -o ~/Music
+tuneget preview LINK            # title, type, item count, chapters
+tuneget selftest                # real checks on this computer
+tuneget health                  # yt-dlp, ffmpeg, node, spotdl, encoders</pre>
+<p class="sub" style="margin-top:14px">With Python 3.9+ and git:</p><pre>pip install "git+https://github.com/BN-Nasser/Tuneget.git"
+tuneget ui</pre></section>
+
+<section><h2>Good to know</h2><table>
+<tr><th>Topic</th><th>Status</th></tr>
+<tr><td>Linux terminal and app window</td><td>Tested on Linux</td></tr>
+<tr><td>Windows exe</td><td>Built by CI and starts. Other Windows behaviour is not tested yet</td></tr>
+<tr><td>YouTube "confirm you are not a bot"</td><td>Use cookies: <code>--cookies-from-browser chrome</code></td></tr>
+<tr><td>Spotify</td><td>Public playlists only, songs come from YouTube</td></tr></table></section>
+
+<footer><b>Personal use only.</b> Tuneget is a private project shared for my own use, without promise or warranty. Only download what you have the right to download.</footer>
+</div>
+<script>
+fetch('https://raw.githubusercontent.com/BN-Nasser/Tuneget/main/latest.json',{cache:'no-store'}).then(r=>r.json()).then(j=>{document.getElementById('ver').textContent=j.version;
+if(j.windows_url)document.getElementById('dw').href=j.windows_url;if(j.linux_url)document.getElementById('dl').href=j.linux_url;
+if(j.android_url){const a=document.getElementById('da');a.href=j.android_url;a.classList.remove('off');a.classList.add('p');document.getElementById('apkt').textContent='Install the APK on your phone.'}}).catch(()=>{});
+</script></body></html>
