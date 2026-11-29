@@ -1,0 +1,73 @@
+package com.tuneget.app
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class LogicTest {
+
+    @Test
+    fun versionCompare() {
+        assertEquals(0, Updater.compareVersions("1.0.0", "1.0.0"))
+        assertEquals(1, Updater.compareVersions("1.0.1", "1.0.0"))
+        assertEquals(-1, Updater.compareVersions("1.0.0", "1.0.1"))
+        assertEquals(1, Updater.compareVersions("1.1.0", "1.0.9"))
+        assertEquals(1, Updater.compareVersions("v2.0", "1.9.9"))
+        assertEquals(-1, Updater.compareVersions("1.0", "1.0.1"))
+    }
+
+    @Test
+    fun cleanFileName() {
+        assertEquals("a_b", Engine.clean("a/b"))
+        assertEquals("a_b", Engine.clean("a:b"))
+        assertEquals("untitled", Engine.clean(""))
+        assertEquals("untitled", Engine.clean(null))
+        assertTrue(Engine.clean("x".repeat(200)).length <= 120)
+        assertEquals("name", Engine.clean("name. "))
+    }
+
+    @Test
+    fun sizeLabel() {
+        assertEquals("size unknown", Engine.sizeLabel(0))
+        assertEquals("512.0 B", Engine.sizeLabel(512))
+        assertEquals("1.0 KB", Engine.sizeLabel(1024))
+        assertEquals("1.5 MB", Engine.sizeLabel(1572864))
+        assertEquals("2.0 GB", Engine.sizeLabel(2147483648L))
+    }
+
+    @Test
+    fun importListParsing() {
+        val (urls, res) = LocalServer.parseImportList("# comment\nhttps://a.com/x\nnot a link\n\nhttps://b.com/y\n")
+        assertEquals(listOf("https://a.com/x", "https://b.com/y"), urls)
+        assertEquals(3, res.length())
+        var invalid = 0
+        for (i in 0 until res.length()) {
+            if (res.getJSONObject(i).getString("status") == "invalid") invalid++
+        }
+        assertEquals(1, invalid)
+    }
+
+    @Test
+    fun spotifyLinkDetection() {
+        assertTrue(Spotify.isSpotify("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x"))
+        assertTrue(Spotify.isSpotify("https://open.spotify.com/intl-eg/track/0VjIjW4GlUZAMYd2vXMi3b"))
+        assertTrue(Spotify.isSpotify("https://open.spotify.com/album/4LH4d3cOWNNsVw41Gqt2kv"))
+        assertFalse(Spotify.isSpotify("https://www.youtube.com/watch?v=BaW_jenozKc"))
+        assertFalse(Spotify.isSpotify("spotify.com.evil.example/track/123"))
+    }
+
+    @Test
+    fun spotifyEmbedParse() {
+        // fixture captured from the real public embed page (Today's Top Hits, Nov 29 2026)
+        val fixture = javaClass.getResource("/spotify_embed_nextdata.json")!!.readText()
+        val entity = JSONObject(fixture).getJSONObject("props").getJSONObject("pageProps")
+            .getJSONObject("state").getJSONObject("data").getJSONObject("entity")
+        assertEquals("playlist", entity.getString("type"))
+        assertEquals("Today’s Top Hits", entity.getString("name"))
+        val tl = entity.getJSONArray("trackList")
+        assertTrue(tl.length() > 0)
+        val t0 = tl.getJSONObject(0)
+        assertTrue(t0.getString("title").isNotEmpty())
+        assertTrue(t0.getString("subtitle").isNotEmpty())
+    }
+}
