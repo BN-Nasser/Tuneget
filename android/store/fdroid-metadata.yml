@@ -1,0 +1,37 @@
+# F-Droid build metadata draft for com.tuneget.app
+# Precedent: Seal (com.junkfood.seal) is in the main F-Droid repo with the same
+# youtubedl-android engine dependency, so this shape is known to pass review.
+# OPEN: needs the Android source in a PUBLIC repo (see report to main).
+Categories:
+  - Multimedia
+License: GPL-3.0-only
+AuthorName: Mohamed Nasser
+WebSite: https://github.com/BN-Nasser/Tuneget
+SourceCode: https://github.com/BN-Nasser/Tuneget
+IssueTracker: https://github.com/BN-Nasser/Tuneget/issues
+Changelog: https://github.com/BN-Nasser/Tuneget/releases
+AntiFeatures:
+  - NonFreeNet  # downloads from YouTube/Spotify, non-free network services (same note NewPipe/Seal carry)
+
+AutoName: Tuneget
+Summary: Download music and videos with a beautiful queue
+Description: |
+    See fastlane full_description.txt (en-US). Keep in sync.
+
+RepoType: git
+Repo: https://github.com/BN-Nasser/Tuneget
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 1
+    commit: v1.0.0
+    subdir: android/app
+    gradle:
+      - yes
+    # F-Droid builds unsigned and signs with its own key; our release signing
+    # config must stay env-gated so a plain build works without the keystore.
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 1.0.0
+CurrentVersionCode: 1
