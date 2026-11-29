@@ -4,5 +4,6 @@
   "notes": "Collapsible playlists, per-link Preview panel, self test, update check, new icon.",
   "windows_url": "https://github.com/BN-Nasser/Tuneget/releases/latest/download/tuneget.exe",
   "linux_url": "https://github.com/BN-Nasser/Tuneget/releases/latest/download/tuneget",
-  "android_url": ""
+  "android_url": "https://github.com/BN-Nasser/Tuneget/releases/download/v1.0.0/app-release.apk",
+  "android_version": "1.0.0"
 }
