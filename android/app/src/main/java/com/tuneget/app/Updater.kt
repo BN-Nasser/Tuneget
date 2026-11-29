@@ -49,7 +49,9 @@ class Updater(private val app: Context) {
             val body = c.inputStream.bufferedReader().readText()
             c.disconnect()
             val j = JSONObject(body)
-            val v = j.optString("version")
+            // android_version wins when present: latest.json shares one feed with the desktop app,
+            // whose version field tracks the desktop release, not ours.
+            val v = j.optString("android_version").ifEmpty { j.optString("version") }
             if (v.isNotEmpty() && compareVersions(v, App.VERSION) > 0) {
                 latest = v
                 notes = j.optString("notes")
