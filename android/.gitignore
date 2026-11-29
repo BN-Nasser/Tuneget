@@ -1,0 +1,12 @@
+# build outputs
+.gradle/
+build/
+*/build/
+local.properties
+# signing material - NEVER commit
+keys/
+*.keystore
+STORE_PASS.txt
+# IDE
+.idea/
+*.iml
