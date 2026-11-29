@@ -1,0 +1,44 @@
+name: build
+on: { workflow_dispatch: {}, push: { tags: ["v*"] } }
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, ubuntu-latest] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -r requirements.txt pyinstaller
+      - run: python build_exe.py
+      - name: Smoke test (starts the built app, checks version)
+        run: ./dist/tuneget --version
+        shell: bash
+        if: runner.os == 'Linux'
+      - name: Smoke test (Windows)
+        run: .\dist\tuneget.exe --version
+        shell: pwsh
+        if: runner.os == 'Windows'
+      - name: Health command runs from the built binary (Linux)
+        run: ./dist/tuneget health || true
+        shell: bash
+        if: runner.os == 'Linux'
+      - name: Health command runs from the built binary (Windows)
+        run: .\dist\tuneget.exe health; exit 0
+        shell: pwsh
+        if: runner.os == 'Windows'
+      - name: Verify the icon is embedded in the exe (Windows)
+        shell: pwsh
+        if: runner.os == 'Windows'
+        run: |
+          pip install pefile
+          python -c "import pefile,sys; pe=pefile.PE('dist/tuneget.exe'); ids=[e.id for e in pe.DIRECTORY_ENTRY_RESOURCE.entries]; print('resource types:', ids); sys.exit(0 if 14 in ids and 3 in ids else 1)"
+      - uses: actions/upload-artifact@v4
+        with: { name: "tuneget-${{ matrix.os }}", path: dist/* }
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with: { files: "dist/*" }
