@@ -1,0 +1,8 @@
+{
+  "version": "1.0.4",
+  "released": "2026-11-29",
+  "notes": "Collapsible playlists, per-link Preview panel, self test, update check, new icon.",
+  "windows_url": "https://github.com/BN-Nasser/Tuneget/releases/latest/download/tuneget.exe",
+  "linux_url": "https://github.com/BN-Nasser/Tuneget/releases/latest/download/tuneget",
+  "android_url": ""
+}
