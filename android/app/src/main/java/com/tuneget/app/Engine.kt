@@ -1050,6 +1050,21 @@ class Engine(private val app: App, workers: Int = 3) {
             }
         }
     }
+    // ---------- settings (same keys as desktop SETTINGS) ----------
+
+    private fun prefs() = app.getSharedPreferences("tuneget", 0)
+    fun settingsCookiesFile(): String? = prefs().getString("cookies_file", null)?.takeIf { it.isNotEmpty() }
+    fun settingsCookiesBrowser(): String? = prefs().getString("cookies_browser", null)?.takeIf { it.isNotEmpty() }
+    fun settingsRateLimit(): Int = prefs().getInt("ratelimit", 0)
+    fun settingsEmbed(): Boolean = prefs().getBoolean("embed", true)
+    fun settingsChapters(): Boolean = prefs().getBoolean("chapters", true)
+    fun settingsSkipKnown(): Boolean = prefs().getBoolean("skip_known", true)
+    fun settingsSponsorBlock(): String = prefs().getString("sponsorblock", "off") ?: "off"
+    fun settingsSbCats(): List<String> {
+        val raw = prefs().getString("sb_cats", null) ?: return SB_DEFAULT_CATS
+        val list = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        return list.ifEmpty { SB_DEFAULT_CATS }
+    }
     fun settingsDownloader(): String = prefs().getString("downloader", "auto") ?: "auto"
     fun settingsConcurrentFragments(): Int = prefs().getInt("concurrent_fragments", 4)
     fun settingsContainer(): String = prefs().getString("container", "mp4") ?: "mp4"
