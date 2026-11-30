@@ -59,9 +59,9 @@ jobs:
         env:
           TG_KEYSTORE_B64: ${{ secrets.TG_KEYSTORE_B64 }}
         run: |
-          mkdir -p ../keys
-          echo "$TG_KEYSTORE_B64" | base64 -d > ../keys/tuneget-release.keystore
-          test -s ../keys/tuneget-release.keystore
+          mkdir -p keys
+          echo "$TG_KEYSTORE_B64" | base64 -d > keys/tuneget-release.keystore
+          test -s keys/tuneget-release.keystore
       - name: Build release APK
         env:
           TG_STORE_PASS: ${{ env.SIGNED == 'true' && secrets.TG_STORE_PASS || '' }}
