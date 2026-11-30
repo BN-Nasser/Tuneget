@@ -465,6 +465,8 @@ class Engine(private val app: App, workers: Int = 3) {
         r.addOption("--retry-sleep", "extractor:exp=1:30")
         r.addOption("--retry-sleep", "file_access:5")
         settingsProxy().takeIf { it.isNotEmpty() }?.let { r.addOption("--proxy", it) }
+        if (settingsRestrictFilenames()) r.addOption("--restrict-filenames")
+        if (!settingsSetMtime()) r.addOption("--no-mtime")
         settingsGeo().takeIf { it.length == 2 }?.let { r.addOption("--geo-bypass-country", it.uppercase()) }
         settingsUserAgent().takeIf { it.isNotEmpty() }?.let { r.addOption("--user-agent", it) }
         settingsReferer().takeIf { it.isNotEmpty() }?.let { r.addOption("--referer", it) }
@@ -586,6 +588,17 @@ class Engine(private val app: App, workers: Int = 3) {
                 if (v == null) r.addOption(k) else r.addOption(k, v)
             }
         }
+        // Batch B: remove chapters by title, remux/recode, wait for premieres, netrc / 2FA
+        j.opts.optString("remove_chapters").trim().takeIf { it.isNotEmpty() }?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?.forEach { r.addOption("--remove-chapters", it) }
+        val validFmt = listOf("mp4", "mkv", "webm", "avi", "mov", "flv")
+        val rcv = j.opts.optString("recode_video"); val rmx = j.opts.optString("remux_video")
+        if (j.mode == "video" && rcv in validFmt) r.addOption("--recode-video", rcv)
+        else if (j.mode == "video" && rmx in validFmt) r.addOption("--remux-video", rmx)
+        val wv = j.opts.optInt("wait_for_video", 0)
+        if (wv > 0) r.addOption("--wait-for-video", "30-${maxOf(30, wv * 60)}")
+        if (j.opts.optBoolean("netrc")) r.addOption("--netrc")
+        j.opts.optString("twofactor").takeIf { it.isNotEmpty() }?.let { r.addOption("--twofactor", it) }
         // video password / auth (per-run only, never persisted)
         j.opts.optString("video_password").takeIf { it.isNotEmpty() }?.let { r.addOption("--video-password", it) }
         j.opts.optString("username").takeIf { it.isNotEmpty() }?.let { r.addOption("--username", it) }
@@ -629,7 +642,7 @@ class Engine(private val app: App, workers: Int = 3) {
             r.addOption("-x")
             if (j.afmt != "best") {
                 r.addOption("--audio-format", j.afmt)
-                if (j.afmt == "mp3") r.addOption("--audio-quality", "${j.bitrate}K")
+                if (j.afmt in listOf("mp3", "m4a", "opus")) r.addOption("--audio-quality", "${j.bitrate}K")
             }
         } else {
             val h = if (j.quality == "best") "" else "[height<=${j.quality}]"
@@ -649,7 +662,8 @@ class Engine(private val app: App, workers: Int = 3) {
         if (subs != null && subs.length() > 0) {
             val langs = (0 until subs.length()).joinToString(",") { subs.getString(it) }
             r.addOption("--write-subs")
-            r.addOption("--write-auto-subs")
+            if (j.opts.optBoolean("sub_auto", true)) r.addOption("--write-auto-subs")
+            j.opts.optString("sub_format").takeIf { it in listOf("srt", "vtt", "ass", "lrc") }?.let { r.addOption("--convert-subs", it) }
             r.addOption("--sub-langs", langs)
             if (j.mode == "video") r.addOption("--embed-subs")
         }
@@ -1112,6 +1126,8 @@ class Engine(private val app: App, workers: Int = 3) {
     fun settingsNameTemplate(): String = prefs().getString("name_template", "") ?: ""
     fun settingsWriteMeta(): Boolean = prefs().getBoolean("write_meta", false)
 
+    fun settingsRestrictFilenames(): Boolean = prefs().getBoolean("restrict_filenames", false)
+    fun settingsSetMtime(): Boolean = prefs().getBoolean("set_mtime", true)
     fun settingsGeo(): String = (prefs().getString("geo_bypass_country", "") ?: "").trim()
     fun settingsUserAgent(): String = (prefs().getString("user_agent", "") ?: "").trim()
     fun settingsReferer(): String = (prefs().getString("referer", "") ?: "").trim()
@@ -1130,6 +1146,8 @@ class Engine(private val app: App, workers: Int = 3) {
     fun settingsJson(): JSONObject = JSONObject().apply {
         put("proxy", settingsProxy())
         put("geo_bypass_country", settingsGeo())
+        put("restrict_filenames", settingsRestrictFilenames())
+        put("set_mtime", settingsSetMtime())
         put("user_agent", settingsUserAgent())
         put("referer", settingsReferer())
         put("templates", settingsTemplates())
@@ -1183,6 +1201,8 @@ class Engine(private val app: App, workers: Int = 3) {
         if (d.has("name_template")) e.putString("name_template", d.optString("name_template"))
         if (d.has("write_meta")) e.putBoolean("write_meta", d.optBoolean("write_meta", false))
         if (d.has("proxy")) e.putString("proxy", d.optString("proxy"))
+        if (d.has("restrict_filenames")) e.putBoolean("restrict_filenames", d.optBoolean("restrict_filenames", false))
+        if (d.has("set_mtime")) e.putBoolean("set_mtime", d.optBoolean("set_mtime", true))
         if (d.has("geo_bypass_country")) e.putString("geo_bypass_country", d.optString("geo_bypass_country"))
         if (d.has("user_agent")) e.putString("user_agent", d.optString("user_agent"))
         if (d.has("referer")) e.putString("referer", d.optString("referer"))
