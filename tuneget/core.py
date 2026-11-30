@@ -50,12 +50,13 @@ SETTINGS = {"cookies_file": None, "cookies_browser": None, "ratelimit": None, "e
             "format_sort": None, "sleep_interval": 1, "name_template": "%(title)s.%(ext)s",
             "write_meta": False, "load_aware": True,
             "proxy": None, "po_token": None, "player_clients": None, "impersonate": False,
-            "ip_version": "auto", "source_address": None, "sleep_requests": 0}
+            "ip_version": "auto", "source_address": None, "sleep_requests": 0,
+            "download_archive": False, "live_from_start": False}
 _PERSISTENT_SETTINGS = ("cookies_file", "cookies_browser", "ratelimit", "embed", "chapters",
                         "skip_known", "sponsorblock", "sb_cats", "downloader", "concurrent_fragments",
                         "container", "format_sort", "sleep_interval", "name_template", "write_meta",
                         "load_aware", "proxy", "po_token", "player_clients", "impersonate",
-                        "ip_version", "source_address", "sleep_requests")
+                        "ip_version", "source_address", "sleep_requests", "download_archive", "live_from_start")
 
 
 def default_dir():
@@ -182,6 +183,11 @@ def _base_opts(client=None):
         o["source_address"] = "::"
     if SETTINGS.get("sleep_requests"):
         o["sleep_interval_requests"] = float(SETTINGS["sleep_requests"])
+    if SETTINGS.get("download_archive"):
+        from .store import data_dir
+        o["download_archive"] = os.path.join(data_dir(), "archive.txt")   # yt-dlp skips ids listed here
+    if SETTINGS.get("live_from_start"):
+        o["live_from_start"] = True
     if SETTINGS.get("impersonate"):
         tgt = impersonate_target()
         if tgt is not None:
