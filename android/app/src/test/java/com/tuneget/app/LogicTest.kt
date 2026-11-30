@@ -157,6 +157,6 @@ class LogicTest {
     @Test
     fun clientChainOrder() {
         assertEquals(listOf("android", "tv", "mweb", "ios", null), Engine.CLIENT_CHAIN)
-        assertEquals("1.0.5", App.VERSION)
+        assertEquals("1.1.0", App.VERSION)
     }
 }
