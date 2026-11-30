@@ -156,6 +156,14 @@ def add_dl_opts(d):
     d.add_argument("--max-downloads", type=int, default=None, metavar="N", help="playlist: take at most N videos")
     d.add_argument("--break-on-existing", action="store_true", help="playlist: stop at the first video you already downloaded")
     d.add_argument("--template", default=None, metavar="NAME", help="apply a saved command template (see: tuneget+ template list)")
+    d.add_argument("--remove-chapters", default=None, metavar="REGEX,REGEX", help="cut chapters whose title matches (e.g. 'Intro,Sponsor')")
+    d.add_argument("--recode-video", default=None, choices=["mp4", "mkv", "webm", "avi", "mov", "flv"], help="re-encode the video into this format (slow)")
+    d.add_argument("--remux-video", default=None, choices=["mp4", "mkv", "webm", "avi", "mov", "flv"], help="change the container without re-encoding")
+    d.add_argument("--no-auto-subs", action="store_true", help="with --subs: only real subtitles, not auto-generated ones")
+    d.add_argument("--sub-format", default=None, choices=["srt", "vtt", "ass", "lrc"], help="convert subtitles to this format")
+    d.add_argument("--netrc", action="store_true", help="read logins from your ~/.netrc file")
+    d.add_argument("--twofactor", default=None, metavar="CODE", help="two-factor code for a site login")
+    d.add_argument("--wait-for-video", type=int, default=None, metavar="MIN", help="if the video is a scheduled premiere/live, wait up to MIN minutes for it")
     d.add_argument("--extra-args", default=None, metavar="JSON",
                    help='any other yt-dlp option as JSON, e.g. \'{"sleep_interval": 5}\'')
     d.add_argument("--sleep-interval", type=int, default=None, metavar="SEC",
@@ -429,6 +437,14 @@ def dispatch(a):
     if getattr(a, "max_downloads", None): opts["max_downloads"] = a.max_downloads
     if getattr(a, "break_on_existing", False): opts["break_on_existing"] = True
     if getattr(a, "template", None): opts["template"] = a.template
+    if getattr(a, "remove_chapters", None): opts["remove_chapters"] = a.remove_chapters
+    if getattr(a, "recode_video", None): opts["recode_video"] = a.recode_video
+    if getattr(a, "remux_video", None): opts["remux_video"] = a.remux_video
+    if getattr(a, "no_auto_subs", False): opts["sub_auto"] = False
+    if getattr(a, "sub_format", None): opts["sub_format"] = a.sub_format
+    if getattr(a, "netrc", False): opts["netrc"] = True
+    if getattr(a, "twofactor", None): opts["twofactor"] = a.twofactor
+    if getattr(a, "wait_for_video", None): opts["wait_for_video"] = a.wait_for_video
     if getattr(a, "sleep_interval", None) is not None: opts["sleep_interval"] = a.sleep_interval
     if getattr(a, "extra_args", None):
         try:

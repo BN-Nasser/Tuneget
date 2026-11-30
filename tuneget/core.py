@@ -52,13 +52,13 @@ SETTINGS = {"cookies_file": None, "cookies_browser": None, "ratelimit": None, "e
             "proxy": None, "po_token": None, "player_clients": None, "impersonate": False,
             "ip_version": "auto", "source_address": None, "sleep_requests": 0,
             "download_archive": False, "live_from_start": False,
-            "geo_bypass_country": None, "user_agent": None, "referer": None, "headers": None,
+            "geo_bypass_country": None, "restrict_filenames": False, "set_mtime": True, "user_agent": None, "referer": None, "headers": None,
             "templates": {}}
 _PERSISTENT_SETTINGS = ("cookies_file", "cookies_browser", "ratelimit", "embed", "chapters",
                         "skip_known", "sponsorblock", "sb_cats", "downloader", "concurrent_fragments",
                         "container", "format_sort", "sleep_interval", "name_template", "write_meta",
                         "load_aware", "proxy", "po_token", "player_clients", "impersonate",
-                        "ip_version", "source_address", "sleep_requests", "download_archive", "live_from_start", "geo_bypass_country", "user_agent", "referer",
+                        "ip_version", "source_address", "sleep_requests", "download_archive", "live_from_start", "geo_bypass_country", "restrict_filenames", "set_mtime", "user_agent", "referer",
                         "headers", "templates")
 
 
@@ -186,6 +186,10 @@ def _base_opts(client=None):
         o["source_address"] = "::"
     if SETTINGS.get("sleep_requests"):
         o["sleep_interval_requests"] = float(SETTINGS["sleep_requests"])
+    if SETTINGS.get("restrict_filenames"):
+        o["restrictfilenames"] = True
+    if SETTINGS.get("set_mtime") is False:
+        o["updatetime"] = False   # file date = download time, not the video's upload date
     if SETTINGS.get("geo_bypass_country"):
         o["geo_bypass_country"] = str(SETTINGS["geo_bypass_country"]).strip().upper()[:2]
     hdrs = {}
@@ -819,13 +823,18 @@ class Manager:
         if isinstance(cats, str):
             cats = [c.strip() for c in cats.split(",") if c.strip()]
         cats = [c for c in cats if c in SB_ALL_CATS] or list(SB_DEFAULT_CATS)
-        if sb == "mark":
-            o["sponsorblock_mark"] = set(cats)
-        elif sb == "remove":
-            o["sponsorblock_remove"] = set(cats)
-        elif sb == "chapter":
-            o["sponsorblock_chapter"] = True
-            o["sponsorblock_mark"] = set(cats)
+        # NOTE: yt-dlp's Python API ignores sponsorblock_* params (only its CLI parser turns them into
+        # postprocessors), so build the postprocessors ourselves.
+        sb_pps = []
+        rm_patterns = [x.strip() for x in str(j.opts.get("remove_chapters") or "").split(",") if x.strip()] \
+            if not isinstance(j.opts.get("remove_chapters"), list) else list(j.opts["remove_chapters"])
+        if HAS_FFMPEG and (sb != "off" or rm_patterns):
+            if sb != "off":
+                sb_pps.append({"key": "SponsorBlock", "categories": set(cats), "api": SB_API, "when": "after_filter"})
+            sb_pps.append({"key": "ModifyChapters", "remove_chapters_patterns": rm_patterns,
+                           "remove_sponsor_segments": set(cats) if sb == "remove" else set(),
+                           "remove_ranges": [], "sponsorblock_chapter_title": "[SponsorBlock]: %(category_names)l",
+                           "force_keyframes": False})
         # Container (remux) and format preferences (Open Video Downloader parity).
         container = j.opts.get("container") or SETTINGS.get("container") or "mp4"
         fs = j.opts.get("format_sort") or SETTINGS.get("format_sort")
@@ -839,7 +848,7 @@ class Manager:
             o["format"] = "bestaudio/best"
             if HAS_FFMPEG and j.afmt != "best":
                 pp = {"key": "FFmpegExtractAudio", "preferredcodec": j.afmt}
-                if j.afmt == "mp3":
+                if j.afmt in ("mp3", "m4a", "opus"):
                     pp["preferredquality"] = j.bitrate
                 pps.append(pp)
         else:
@@ -850,6 +859,14 @@ class Manager:
                 o["format"] = f"bv*{h}{fps_s}+ba/b{h}{fps_s}/b" if HAS_FFMPEG else f"b{h}{fps_s}/b"
             if HAS_FFMPEG:
                 o["merge_output_format"] = container
+        # Batch B: remux/recode, audio quality for every codec, subtitle options
+        rv = j.opts.get("recode_video")
+        if HAS_FFMPEG and j.mode == "video" and rv in ("mp4", "mkv", "webm", "avi", "mov", "flv"):
+            pps.append({"key": "FFmpegVideoConvertor", "preferedformat": rv})
+        rm = j.opts.get("remux_video")
+        if HAS_FFMPEG and j.mode == "video" and not rv and rm in ("mp4", "mkv", "webm", "avi", "mov", "flv"):
+            pps.append({"key": "FFmpegVideoRemuxer", "preferedformat": rm})
+        pps.extend(sb_pps)
         if HAS_FFMPEG and SETTINGS["embed"]:
             pps.append({"key": "FFmpegMetadata", "add_metadata": True, "add_chapters": bool(SETTINGS["chapters"])})
             if j.mode == "audio" and j.afmt in ("mp3", "m4a", "opus"):
@@ -857,7 +874,10 @@ class Manager:
                 pps.append({"key": "EmbedThumbnail"})
         subs = j.opts.get("subs")
         if subs:
-            o.update(writesubtitles=True, writeautomaticsub=True, subtitleslangs=list(subs))
+            o.update(writesubtitles=True, writeautomaticsub=j.opts.get("sub_auto") is not False, subtitleslangs=list(subs))
+            sf = j.opts.get("sub_format")
+            if HAS_FFMPEG and sf in ("srt", "vtt", "ass", "lrc"):
+                pps.append({"key": "FFmpegSubtitlesConvertor", "format": sf})
             if HAS_FFMPEG and j.mode == "video":
                 pps.append({"key": "FFmpegEmbedSubtitle"})
         if j.opts.get("split_chapters") and HAS_FFMPEG:
@@ -885,6 +905,16 @@ class Manager:
             o["username"] = j.opts["username"]
         if j.opts.get("password"):
             o["password"] = j.opts["password"]
+        if j.opts.get("netrc"):
+            o["usenetrc"] = True
+        if j.opts.get("twofactor"):
+            o["twofactor"] = str(j.opts["twofactor"])
+        try:
+            wv = int(j.opts.get("wait_for_video") or 0)
+        except (TypeError, ValueError):
+            wv = 0
+        if wv > 0:   # wait for a scheduled premiere/live to start: poll every 30s up to wv minutes
+            o["wait_for_video"] = (30, max(30, wv * 60))
         # Power users: any other yt-dlp option as JSON (Seal's custom-command idea).
         extra = dict(j.opts.get("extra_args") or {})
         if isinstance(extra, dict):

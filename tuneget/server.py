@@ -107,7 +107,9 @@ class H(BaseHTTPRequestHandler):
                                      "sections", "video_password", "username", "password", "extra_args",
                                      "fps", "format_sort", "container", "sponsorblock", "sb_cats",
                                      "downloader", "concurrent_fragments", "write_meta", "name_template",
-                                     "date_after", "date_before", "max_downloads", "break_on_existing", "template")
+                                     "date_after", "date_before", "max_downloads", "break_on_existing", "template",
+                                     "remove_chapters", "recode_video", "remux_video", "sub_auto", "sub_format",
+                                     "netrc", "twofactor", "wait_for_video")
                     if d.get(k) is not None and d.get(k) != ""}
             return S(200, MGR.add(d.get("urls") or [], d.get("mode", "video"), d.get("quality", "best"), d.get("afmt", "mp3"),
                                   str(d.get("bitrate", "192")), d.get("outdir") or None, **opts))
