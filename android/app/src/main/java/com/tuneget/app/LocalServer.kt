@@ -91,7 +91,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
                 put("aria2c", false)
                 put("aria2c_version", "")
                 put("sponsorblock_ok", JSONObject.NULL)
-                put("player_clients", JSONArray(listOf("android", "default (web family)")))
+                put("player_clients", JSONArray(engine.clientChain().map { it ?: "default" }))
                 put("ytdlp_latest", JSONObject.NULL)
                 put("ytdlp_update", false)
                 put("settings", engine.settingsJson())
@@ -101,7 +101,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
             "/api/subs" -> json(JSONObject().put("items", JSONArray(engine.subscriptions.list())))
             "/api/selftest" -> json(selftest.status())
             "/api/update/check" -> json(app.updater.check())
-            "/api/ytdlp/status" -> json(engine.ytdlpState)
+            "/api/ytdlp/status" -> json(JSONObject(engine.ytdlpState.toString()).put("enabled", engine.settingsYtdlpAuto()))
             else -> err(Response.Status.NOT_FOUND, "not found")
         }
     }
@@ -234,7 +234,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
             put("aria2c", false)
             put("aria2c_version", "")
             put("sponsorblock", sb?.optBoolean("reachable") ?: false)
-            put("player_clients", JSONArray(listOf("android", "default (web family)")))
+            put("player_clients", JSONArray(engine.clientChain().map { it ?: "default" }))
             put("ytdlp_latest", JSONObject.NULL)
             put("ytdlp_update", false)
         }

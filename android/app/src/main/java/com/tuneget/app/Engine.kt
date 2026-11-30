@@ -38,7 +38,7 @@ class Engine(private val app: App, workers: Int = 3) {
         /** Player-client fallback chain, proven by Rukn 1.1.12: the default (web-family)
          *  clients get "Sign in to confirm you're not a bot" on many networks, while
          *  the android client still returns formats. null = yt-dlp's default clients. */
-        val CLIENT_CHAIN: List<String?> = listOf("android", null)
+        val CLIENT_CHAIN: List<String?> = listOf("android", "tv", "mweb", "ios", null)
 
         val SB_DEFAULT_CATS = listOf("sponsor", "intro", "outro", "selfpromo", "interaction")
         val SB_ALL_CATS = listOf(
@@ -98,8 +98,11 @@ class Engine(private val app: App, workers: Int = 3) {
             val m = raw.split(Regex("\\s+")).joinToString(" ").take(300)
             val low = m.lowercase()
             return when {
-                isBotCheck(m) -> m + " | FIX: YouTube asked this device to prove it is not a bot. " +
-                        "Add a cookies.txt file in Settings (export it from your browser while logged in to YouTube), then try again."
+                isBotCheck(m) -> m + " | FIX: YouTube asked this device to prove it is not a bot. Tuneget+ already tried several " +
+                        "player clients. 1) Add a cookies.txt file in Settings (export it from your browser while logged in to " +
+                        "YouTube; re-export it if it is old). 2) Tap 'Check now' under yt-dlp to update it. " +
+                        "3) Try another network (mobile data instead of a VPN or shared Wi-Fi), or set a proxy under Advanced. " +
+                        "4) Advanced: add a PO token. 5) Wait a few minutes before retrying."
                 "private" in low -> m + " | FIX: this video or playlist is private. Sign in with cookies that can see it."
                 "unavailable" in low || "removed" in low || "deleted" in low ->
                     m + " | FIX: YouTube removed this video, or it is not available in your country."
@@ -420,15 +423,32 @@ class Engine(private val app: App, workers: Int = 3) {
         r.addOption("--retries", "10")
         r.addOption("--fragment-retries", "10")
         r.addOption("--socket-timeout", "30")
-        r.addOption("--retry-sleep", "http:5")
-        r.addOption("--retry-sleep", "fragment:5")
+        r.addOption("--extractor-retries", "5")
+        r.addOption("--retry-sleep", "http:exp=1:30")
+        r.addOption("--retry-sleep", "fragment:exp=1:30")
+        r.addOption("--retry-sleep", "extractor:exp=1:30")
         r.addOption("--retry-sleep", "file_access:5")
+        settingsProxy().takeIf { it.isNotEmpty() }?.let { r.addOption("--proxy", it) }
+        when {
+            settingsSourceAddress().isNotEmpty() -> r.addOption("--source-address", settingsSourceAddress())
+            settingsIpVersion() == "4" -> r.addOption("--force-ipv4")
+            settingsIpVersion() == "6" -> r.addOption("--force-ipv6")
+        }
+        if (settingsSleepRequests() > 0) r.addOption("--sleep-requests", settingsSleepRequests().toString())
+        if (settingsLiveFromStart()) r.addOption("--live-from-start")
+        if (settingsDownloadArchive()) r.addOption("--download-archive", java.io.File(app.filesDir, "archive.txt").absolutePath)
         val si = settingsSleepInterval()
         if (si > 0) {
             r.addOption("--sleep-interval", si.toString())
             r.addOption("--max-sleep-interval", maxOf(5, si * 5).toString())
         }
-        if (client != null) r.addOption("--extractor-args", "youtube:player_client=$client")
+        run {
+            val parts = mutableListOf<String>()
+            if (client != null) parts.add("player_client=$client")
+            val pot = settingsPoToken().split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+            if (pot.isNotEmpty()) parts.add("po_token=" + pot.joinToString(","))
+            if (parts.isNotEmpty()) r.addOption("--extractor-args", "youtube:" + parts.joinToString(";"))
+        }
         val cookiesFile = settingsCookiesFile()
         if (!cookiesFile.isNullOrEmpty()) r.addOption("--cookies", cookiesFile)
         val cookiesBrowser = settingsCookiesBrowser()
@@ -444,8 +464,9 @@ class Engine(private val app: App, workers: Int = 3) {
         dumpJsonWithClient(url, flat, extra).first
 
     fun dumpJsonWithClient(url: String, flat: Boolean, extra: JSONObject = JSONObject()): Pair<JSONObject, String> {
-        var last: Exception? = null
-        for (client in CLIENT_CHAIN) {
+        val errors = mutableListOf<Exception>()
+        val chain = clientChain()
+        for (client in chain) {
             try {
                 val r = baseRequest(url, client)
                 r.addOption("--dump-single-json")
@@ -454,14 +475,36 @@ class Engine(private val app: App, workers: Int = 3) {
                 val pi = extra.optString("playlist_items").trim()
                 if (pi.isNotEmpty()) r.addOption("--playlist-items", pi)
                 val resp = YoutubeDL.getInstance().execute(r)
+                lastGood = client
                 return JSONObject(resp.out) to (client ?: "default")
             } catch (e: Exception) {
-                if (last != null) throw pickError(last, e)
-                last = e
+                errors.add(e)
+                if (errors.size < chain.size) pauseBetween()
             }
         }
-        throw last!!
+        throw bestError(errors)
     }
+
+    @Volatile private var lastGood: String? = null
+
+    /** Ordered player clients: the user's list (Settings) or the default chain; last working client first. */
+    fun clientChain(): List<String?> {
+        val user = settingsPlayerClients()
+        val chain: MutableList<String?> = if (user.isNotEmpty()) user.toMutableList() else CLIENT_CHAIN.toMutableList()
+        val g = lastGood
+        if (g != null && chain.contains(g)) { chain.remove(g); chain.add(0, g) }
+        return chain
+    }
+
+    private fun pauseBetween() {
+        try { Thread.sleep((400 + (Math.random() * 1200)).toLong()) } catch (_: InterruptedException) {}
+    }
+
+    private fun msgOf(e: Exception): String = (e as? YoutubeDLException)?.message ?: e.message ?: ""
+
+    /** All clients failed: surface the most actionable error (bot-check wins). */
+    private fun bestError(errors: List<Exception>): Exception =
+        errors.firstOrNull { isBotCheck(msgOf(it)) } ?: errors.last()
 
     /** Both client attempts failed: surface the most actionable error (bot-check wins). */
     private fun pickError(e1: Exception, e2: Exception): Exception {
@@ -660,8 +703,9 @@ class Engine(private val app: App, workers: Int = 3) {
         j.attempts += 1
         val pid = "tg${j.id}"
         j.processId = pid
-        var last: Exception? = null
-        for (client in CLIENT_CHAIN) {
+        val errors = mutableListOf<Exception>()
+        val chain = clientChain()
+        for (client in chain) {
             try {
                 val req = buildRequest(j, client)
                 YoutubeDL.getInstance().execute(req, pid) { progress, _, line ->
@@ -671,16 +715,17 @@ class Engine(private val app: App, workers: Int = 3) {
                 resolveOutFile(j)
                 j.state = State.done
                 j.client = client ?: "default"
+                lastGood = client
                 j.pct = 100.0
                 j.eta = 0
                 return
             } catch (e: Exception) {
                 checkControl(j)  // honour pause/cancel that destroyed the process
-                if (last != null) throw pickError(last, e)
-                last = e
+                errors.add(e)
+                if (errors.size < chain.size) pauseBetween()
             }
         }
-        throw last!!
+        throw bestError(errors)
     }
 
     private fun runSpotifyJob(j: Job) {
@@ -698,8 +743,9 @@ class Engine(private val app: App, workers: Int = 3) {
         j.attempts += 1
         val pid = "tg${j.id}"
         j.processId = pid
-        var last: Exception? = null
-        for (client in CLIENT_CHAIN) {
+        val errors = mutableListOf<Exception>()
+        val chain = clientChain()
+        for (client in chain) {
             try {
                 val req = buildSpotifyRequest(j, ytUrl, client)
                 YoutubeDL.getInstance().execute(req, pid) { progress, _, line ->
@@ -709,6 +755,7 @@ class Engine(private val app: App, workers: Int = 3) {
                 resolveOutFile(j)
                 j.state = State.processing
                 j.client = client ?: "default"
+                lastGood = client
                 notifyChanged()
                 Spotify.tag(app, j)  // proper title/artist/cover tags, best effort
                 j.state = State.done
@@ -717,11 +764,11 @@ class Engine(private val app: App, workers: Int = 3) {
                 return
             } catch (e: Exception) {
                 checkControl(j)
-                if (last != null) throw pickError(last, e)
-                last = e
+                errors.add(e)
+                if (errors.size < chain.size) pauseBetween()
             }
         }
-        throw last!!
+        throw bestError(errors)
     }
 
     /** Parse our [tg] progress-template lines; fall back to the library's parsed percent. */
@@ -931,47 +978,77 @@ class Engine(private val app: App, workers: Int = 3) {
         "bundled"
     }
 
-    /** Download the newest yt-dlp binary the library offers (runs on a background thread). */
-    fun startYtdlpUpdate() {
+    private fun ytdlpBinary(): java.io.File? =
+        java.io.File(app.noBackupFilesDir, "youtubedl-android").walkTopDown()
+            .firstOrNull { it.isFile && it.name == "yt-dlp" }
+
+    /** Self-check: yt-dlp must answer --version and list a large set of extractors without a network. */
+    private fun ytdlpSelfCheck(): String? = try {
+        val r = YoutubeDLRequest(emptyList<String>()).apply { addOption("--list-extractors") }
+        val out = YoutubeDL.getInstance().execute(r).out
+        if (out.lines().count { it.isNotBlank() } > 500) null else "too few extractors"
+    } catch (e: Exception) {
+        (e.message ?: e.toString()).take(160)
+    }
+
+    /** Update yt-dlp from the library's release channel, self-check it, and put the old copy back if it fails. */
+    fun startYtdlpUpdate(manual: Boolean = true) {
         synchronized(this) {
             if (ytdlpState.optString("state") == "updating") return
             ytdlpState = JSONObject().apply {
                 put("state", "updating"); put("message", "Updating yt-dlp...")
             }
         }
-        thread(isDaemon = true, name = "tg-ytdlp-update") {
-            try {
-                val before = ytdlpVersion()
-                YoutubeDL.getInstance().updateYoutubeDL(app)
-                val after = ytdlpVersion()
-                ytdlpState = JSONObject().apply {
-                    put("state", "done")
-                    put("message", "yt-dlp updated $before -> $after. Restart Tuneget+ to use it.")
-                    put("from", before); put("to", after)
-                }
-            } catch (e: Exception) {
+        thread(isDaemon = true, name = "tg-ytdlp-update") { runYtdlpUpdate() }
+    }
+
+    fun runYtdlpUpdate() {
+        var backup: java.io.File? = null
+        val bin = ytdlpBinary()
+        try {
+            val before = ytdlpVersion()
+            if (bin != null) {
+                backup = java.io.File(app.cacheDir, "yt-dlp.rollback")
+                bin.copyTo(backup, overwrite = true)
+            }
+            YoutubeDL.getInstance().updateYoutubeDL(app)
+            val after = ytdlpVersion()
+            val problem = if (after == before) null else ytdlpSelfCheck()
+            if (problem != null && backup != null && bin != null) {
+                ytdlpBinary()?.let { backup.copyTo(it, overwrite = true) }
                 ytdlpState = JSONObject().apply {
                     put("state", "error")
-                    put("message", "yt-dlp update failed: " + (e.message ?: e.toString()).take(200))
+                    put("message", "yt-dlp $after failed its self-check ($problem). Kept $before.")
                 }
+            } else {
+                ytdlpState = JSONObject().apply {
+                    put("state", "done")
+                    put("message", if (after == before) "yt-dlp $after is up to date." else "yt-dlp updated $before -> $after.")
+                    put("from", before); put("to", after)
+                }
+            }
+            prefs().edit().putLong("ytdlp_last_check", System.currentTimeMillis()).apply()
+        } catch (e: Exception) {
+            if (backup != null) try { ytdlpBinary()?.let { backup.copyTo(it, overwrite = true) } } catch (_: Exception) {}
+            ytdlpState = JSONObject().apply {
+                put("state", "error")
+                put("message", "yt-dlp update failed: " + (e.message ?: e.toString()).take(200))
             }
         }
     }
 
-    // ---------- settings (same keys as desktop SETTINGS) ----------
-
-    private fun prefs() = app.getSharedPreferences("tuneget", 0)
-    fun settingsCookiesFile(): String? = prefs().getString("cookies_file", null)?.takeIf { it.isNotEmpty() }
-    fun settingsCookiesBrowser(): String? = prefs().getString("cookies_browser", null)?.takeIf { it.isNotEmpty() }
-    fun settingsRateLimit(): Int = prefs().getInt("ratelimit", 0)
-    fun settingsEmbed(): Boolean = prefs().getBoolean("embed", true)
-    fun settingsChapters(): Boolean = prefs().getBoolean("chapters", true)
-    fun settingsSkipKnown(): Boolean = prefs().getBoolean("skip_known", true)
-    fun settingsSponsorBlock(): String = prefs().getString("sponsorblock", "off") ?: "off"
-    fun settingsSbCats(): List<String> {
-        val raw = prefs().getString("sb_cats", null) ?: return SB_DEFAULT_CATS
-        val list = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        return list.ifEmpty { SB_DEFAULT_CATS }
+    /** Check shortly after start, then every 6 hours, while the setting is on. */
+    fun startYtdlpAutoUpdate() {
+        thread(isDaemon = true, name = "tg-ytdlp-auto") {
+            try { Thread.sleep(20_000) } catch (_: InterruptedException) { return@thread }
+            while (true) {
+                if (settingsYtdlpAuto() && ytdlpState.optString("state") != "updating") {
+                    ytdlpState = JSONObject().apply { put("state", "updating"); put("message", "Checking for a new yt-dlp...") }
+                    runYtdlpUpdate()
+                }
+                try { Thread.sleep(6L * 3600 * 1000) } catch (_: InterruptedException) { return@thread }
+            }
+        }
     }
     fun settingsDownloader(): String = prefs().getString("downloader", "auto") ?: "auto"
     fun settingsConcurrentFragments(): Int = prefs().getInt("concurrent_fragments", 4)
@@ -981,7 +1058,27 @@ class Engine(private val app: App, workers: Int = 3) {
     fun settingsNameTemplate(): String = prefs().getString("name_template", "") ?: ""
     fun settingsWriteMeta(): Boolean = prefs().getBoolean("write_meta", false)
 
+    fun settingsProxy(): String = prefs().getString("proxy", "") ?: ""
+    fun settingsPoToken(): String = prefs().getString("po_token", "") ?: ""
+    fun settingsPlayerClients(): List<String> =
+        (prefs().getString("player_clients", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    fun settingsIpVersion(): String = prefs().getString("ip_version", "auto") ?: "auto"
+    fun settingsSourceAddress(): String = prefs().getString("source_address", "") ?: ""
+    fun settingsSleepRequests(): Double = prefs().getFloat("sleep_requests", 0f).toDouble()
+    fun settingsDownloadArchive(): Boolean = prefs().getBoolean("download_archive", false)
+    fun settingsLiveFromStart(): Boolean = prefs().getBoolean("live_from_start", false)
+    fun settingsYtdlpAuto(): Boolean = prefs().getBoolean("ytdlp_auto", true)
+
     fun settingsJson(): JSONObject = JSONObject().apply {
+        put("proxy", settingsProxy())
+        put("po_token", settingsPoToken())
+        put("player_clients", JSONArray(settingsPlayerClients()))
+        put("ip_version", settingsIpVersion())
+        put("source_address", settingsSourceAddress())
+        put("sleep_requests", settingsSleepRequests())
+        put("download_archive", settingsDownloadArchive())
+        put("live_from_start", settingsLiveFromStart())
+        put("ytdlp_auto", settingsYtdlpAuto())
         put("cookies_file", settingsCookiesFile() ?: "")
         put("cookies_browser", settingsCookiesBrowser() ?: "")
         put("ratelimit", settingsRateLimit())
@@ -1023,6 +1120,18 @@ class Engine(private val app: App, workers: Int = 3) {
         if (d.has("sleep_interval")) e.putInt("sleep_interval", d.optInt("sleep_interval", 1))
         if (d.has("name_template")) e.putString("name_template", d.optString("name_template"))
         if (d.has("write_meta")) e.putBoolean("write_meta", d.optBoolean("write_meta", false))
+        if (d.has("proxy")) e.putString("proxy", d.optString("proxy"))
+        if (d.has("po_token")) e.putString("po_token", d.optString("po_token"))
+        if (d.has("player_clients")) {
+            val a = d.optJSONArray("player_clients")
+            e.putString("player_clients", if (a != null) (0 until a.length()).joinToString(",") { a.getString(it) } else d.optString("player_clients"))
+        }
+        if (d.has("ip_version")) e.putString("ip_version", d.optString("ip_version", "auto"))
+        if (d.has("source_address")) e.putString("source_address", d.optString("source_address"))
+        if (d.has("sleep_requests")) e.putFloat("sleep_requests", d.optDouble("sleep_requests", 0.0).toFloat())
+        if (d.has("download_archive")) e.putBoolean("download_archive", d.optBoolean("download_archive", false))
+        if (d.has("live_from_start")) e.putBoolean("live_from_start", d.optBoolean("live_from_start", false))
+        if (d.has("ytdlp_auto")) e.putBoolean("ytdlp_auto", d.optBoolean("ytdlp_auto", true))
         if (d.has("jellyfin_url")) e.putString("jellyfin_url", d.optString("jellyfin_url"))
         if (d.has("jellyfin_token")) e.putString("jellyfin_token", d.optString("jellyfin_token"))
         if (d.has("plex_url")) e.putString("plex_url", d.optString("plex_url"))

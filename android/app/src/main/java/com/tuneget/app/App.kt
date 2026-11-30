@@ -75,6 +75,7 @@ class App : Application() {
                 }
                 onStatus("Restoring your queue…")
                 engine = Engine(this@App)
+                engine.startYtdlpAutoUpdate()
                 onStatus("Starting the interface…")
                 val srv = LocalServer(this@App, 0)
                 srv.start()
