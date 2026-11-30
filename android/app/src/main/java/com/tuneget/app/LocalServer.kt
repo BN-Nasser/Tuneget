@@ -91,7 +91,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
                 put("aria2c", false)
                 put("aria2c_version", "")
                 put("sponsorblock_ok", JSONObject.NULL)
-                put("player_clients", JSONArray(listOf("android", "default (web family)")))
+                put("player_clients", JSONArray(engine.clientChain().map { it ?: "default" }))
                 put("ytdlp_latest", JSONObject.NULL)
                 put("ytdlp_update", false)
                 put("settings", engine.settingsJson())
@@ -101,7 +101,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
             "/api/subs" -> json(JSONObject().put("items", JSONArray(engine.subscriptions.list())))
             "/api/selftest" -> json(selftest.status())
             "/api/update/check" -> json(app.updater.check())
-            "/api/ytdlp/status" -> json(engine.ytdlpState)
+            "/api/ytdlp/status" -> json(JSONObject(engine.ytdlpState.toString()).put("enabled", engine.settingsYtdlpAuto()))
             else -> err(Response.Status.NOT_FOUND, "not found")
         }
     }
@@ -191,6 +191,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
                 json(MediaRefresh.refresh(kind, p.getString("${kind}_url", "") ?: "", p.getString("${kind}_token", "") ?: ""))
             }
             "/api/open-folder" -> { openFolder(d.optString("path")); json(JSONObject()) }
+            "/api/cookies/import" -> json(engine.importCookies(d.optString("text")))
             "/api/settings" -> json(engine.applySettings(d))
             "/api/selftest" -> { selftest.start(); json(JSONObject()) }
             "/api/update/download" -> { app.updater.download(); json(app.updater.statusJson()) }
@@ -234,7 +235,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
             put("aria2c", false)
             put("aria2c_version", "")
             put("sponsorblock", sb?.optBoolean("reachable") ?: false)
-            put("player_clients", JSONArray(listOf("android", "default (web family)")))
+            put("player_clients", JSONArray(engine.clientChain().map { it ?: "default" }))
             put("ytdlp_latest", JSONObject.NULL)
             put("ytdlp_update", false)
         }
@@ -266,7 +267,9 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
             "playlist_items", "min_duration", "max_duration", "title_filter",
             "sections", "video_password", "username", "password", "extra_args",
             "fps", "format_sort", "container", "sponsorblock", "sb_cats",
-            "downloader", "concurrent_fragments", "write_meta", "name_template"
+            "downloader", "concurrent_fragments", "write_meta", "name_template",
+            "date_after", "date_before", "max_downloads", "break_on_existing", "template",
+            "remove_chapters", "recode_video", "remux_video", "sub_auto", "sub_format", "netrc", "twofactor", "wait_for_video", "min_views", "max_age_limit"
         )
 
         fun parseImportList(text: String): Pair<List<String>, JSONArray> {

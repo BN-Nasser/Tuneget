@@ -53,7 +53,8 @@ COMMANDS = [
     ("subs add|list|remove|check|watch", "follow a channel or playlist, grab new videos"),
     ("selftest", "run real checks on this computer: PASS/FAIL with reasons"),
     ("health", "check ffmpeg, yt-dlp, node, spotdl, aria2c, SponsorBlock, GPU encoders"),
-    ("ytdlp-update", "update yt-dlp to the latest release (pip installs only)"),
+    ("ytdlp-update", "update yt-dlp now (also automatic by default)"),
+    ("template", "saved command templates (list / save / delete)"),
     ("media-refresh jellyfin|plex", "ask your media server to rescan"),
     ("ui", "open the graphical interface in your browser"),
 ]
@@ -150,6 +151,21 @@ def add_dl_opts(d):
     d.add_argument("--password", default=None, metavar="PW", help="site password (rarely needed)")
     d.add_argument("--name-template", default=None, metavar="TPL",
                    help="filename template, e.g. '%(uploader)s - %(title)s.%(ext)s'")
+    d.add_argument("--date-after", default=None, metavar="YYYY-MM-DD", help="playlist filter: only videos uploaded on/after this date")
+    d.add_argument("--date-before", default=None, metavar="YYYY-MM-DD", help="playlist filter: only videos uploaded on/before this date")
+    d.add_argument("--max-downloads", type=int, default=None, metavar="N", help="playlist: take at most N videos")
+    d.add_argument("--break-on-existing", action="store_true", help="playlist: stop at the first video you already downloaded")
+    d.add_argument("--template", default=None, metavar="NAME", help="apply a saved command template (see: tuneget+ template list)")
+    d.add_argument("--remove-chapters", default=None, metavar="REGEX,REGEX", help="cut chapters whose title matches (e.g. 'Intro,Sponsor')")
+    d.add_argument("--recode-video", default=None, choices=["mp4", "mkv", "webm", "avi", "mov", "flv"], help="re-encode the video into this format (slow)")
+    d.add_argument("--remux-video", default=None, choices=["mp4", "mkv", "webm", "avi", "mov", "flv"], help="change the container without re-encoding")
+    d.add_argument("--no-auto-subs", action="store_true", help="with --subs: only real subtitles, not auto-generated ones")
+    d.add_argument("--sub-format", default=None, choices=["srt", "vtt", "ass", "lrc"], help="convert subtitles to this format")
+    d.add_argument("--netrc", action="store_true", help="read logins from your ~/.netrc file")
+    d.add_argument("--twofactor", default=None, metavar="CODE", help="two-factor code for a site login")
+    d.add_argument("--min-views", type=int, default=None, metavar="N", help="skip videos with fewer than N views")
+    d.add_argument("--max-age-limit", type=int, default=None, metavar="AGE", help="skip videos rated above this age (e.g. 18)")
+    d.add_argument("--wait-for-video", type=int, default=None, metavar="MIN", help="if the video is a scheduled premiere/live, wait up to MIN minutes for it")
     d.add_argument("--extra-args", default=None, metavar="JSON",
                    help='any other yt-dlp option as JSON, e.g. \'{"sleep_interval": 5}\'')
     d.add_argument("--sleep-interval", type=int, default=None, metavar="SEC",
@@ -191,7 +207,9 @@ def build_parser():
     sw = ss.add_parser("watch", help="keep checking on schedule (leave this window open)"); add_common(sw)
     sub.add_parser("selftest", help="download a tiny public video, a 2-item playlist, audio, subtitle, SponsorBlock check and a Spotify track and report PASS/FAIL")
     sub.add_parser("health", help="check ffmpeg, yt-dlp, node, spotdl, aria2c, SponsorBlock and GPU encoders")
-    sub.add_parser("ytdlp-update", help="update yt-dlp to the latest release (pip installs only; frozen builds need a new Tuneget+ release)")
+    tp = sub.add_parser("template", help="saved command templates: yt-dlp options you reuse with --template NAME")
+    tp.add_argument("action", choices=["list", "save", "delete"]); tp.add_argument("name", nargs="?"); tp.add_argument("json", nargs="?")
+    sub.add_parser("ytdlp-update", help="check for a new yt-dlp now and install it into the app data folder (used from the next start)")
     mr = sub.add_parser("media-refresh", help="ask Jellyfin or Plex to rescan (env JELLYFIN_URL/JELLYFIN_TOKEN or PLEX_URL/PLEX_TOKEN)")
     mr.add_argument("kind", choices=["jellyfin", "plex"])
     u = sub.add_parser("ui", help="open the graphical interface in your browser")
@@ -332,8 +350,27 @@ def dispatch(a):
         print(dim(" Player clients: android first, then default (bot-check fallback)"))
         print(dim(" Data folder: %s" % os.path.dirname(core.Store().db.execute("PRAGMA database_list").fetchone()[2])))
         return 0 if d["ffmpeg"] else 1
+    if a.cmd == "template":
+        st = core.Store()
+        tpls = dict(core.SETTINGS.get("templates") or {})
+        if a.action == "list":
+            for n, t in tpls.items(): print(bold(n) + "  " + json.dumps(t, ensure_ascii=False))
+            if not tpls: print(dim("no templates yet. Save one: tuneget+ template save NAME '{\"sleep_interval\": 5}'"))
+            return 0
+        if a.action == "delete":
+            if tpls.pop(a.name or "", None) is None: err("no template named %r" % a.name); return 1
+        else:
+            try:
+                t = json.loads(a.json or "")
+                assert isinstance(t, dict) and a.name
+            except Exception:
+                err("usage: tuneget+ template save NAME '{\"yt_dlp_option\": value}'"); return 1
+            tpls[a.name] = t
+        core.SETTINGS["templates"] = tpls; core.save_settings(st)
+        print(green("✓ ") + "saved"); return 0
     if a.cmd == "ytdlp-update":
-        r = core.update_ytdlp()
+        from . import ytdlp_live
+        r = ytdlp_live.check_and_update()
         print((green("✓ ") if r["ok"] else red("✗ ")) + r["message"])
         return 0 if r["ok"] else 1
     if a.cmd == "media-refresh":
@@ -397,6 +434,21 @@ def dispatch(a):
     if getattr(a, "username", None): opts["username"] = a.username
     if getattr(a, "password", None): opts["password"] = a.password
     if getattr(a, "name_template", None): opts["name_template"] = a.name_template
+    if getattr(a, "date_after", None): opts["date_after"] = a.date_after
+    if getattr(a, "date_before", None): opts["date_before"] = a.date_before
+    if getattr(a, "max_downloads", None): opts["max_downloads"] = a.max_downloads
+    if getattr(a, "break_on_existing", False): opts["break_on_existing"] = True
+    if getattr(a, "template", None): opts["template"] = a.template
+    if getattr(a, "remove_chapters", None): opts["remove_chapters"] = a.remove_chapters
+    if getattr(a, "recode_video", None): opts["recode_video"] = a.recode_video
+    if getattr(a, "remux_video", None): opts["remux_video"] = a.remux_video
+    if getattr(a, "no_auto_subs", False): opts["sub_auto"] = False
+    if getattr(a, "sub_format", None): opts["sub_format"] = a.sub_format
+    if getattr(a, "netrc", False): opts["netrc"] = True
+    if getattr(a, "twofactor", None): opts["twofactor"] = a.twofactor
+    if getattr(a, "wait_for_video", None): opts["wait_for_video"] = a.wait_for_video
+    if getattr(a, "min_views", None): opts["min_views"] = a.min_views
+    if getattr(a, "max_age_limit", None): opts["max_age_limit"] = a.max_age_limit
     if getattr(a, "sleep_interval", None) is not None: opts["sleep_interval"] = a.sleep_interval
     if getattr(a, "extra_args", None):
         try:

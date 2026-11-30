@@ -16,7 +16,7 @@ class App : Application() {
 
     companion object {
         const val APP_NAME = "Tuneget+"
-        const val VERSION = "1.0.5"
+        const val VERSION = "1.1.0"
         const val UPDATE_URL =
             "https://raw.githubusercontent.com/BN-Nasser/TunegetPlus/main/latest.json"
         lateinit var instance: App
@@ -75,6 +75,7 @@ class App : Application() {
                 }
                 onStatus("Restoring your queue…")
                 engine = Engine(this@App)
+                engine.startYtdlpAutoUpdate()
                 onStatus("Starting the interface…")
                 val srv = LocalServer(this@App, 0)
                 srv.start()

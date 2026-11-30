@@ -5,6 +5,7 @@ from . import APP_NAME, __version__, core, update
 WEB = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(__file__)), "tuneget", "web") \
     if getattr(sys, "_MEIPASS", None) else os.path.join(os.path.dirname(__file__), "web")
 MGR = SUBS = None
+from . import ytdlp_live
 YTDLP_STATE = {"state": "idle", "message": ""}
 
 
@@ -73,7 +74,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/update/check":
             return self._send(200, update.check())
         if self.path == "/api/ytdlp/status":
-            return self._send(200, YTDLP_STATE)
+            return self._send(200, dict(YTDLP_STATE, **ytdlp_live.status()))
         if self.path in ("/icon.png", "/favicon.ico"):
             return self._send(200, open(os.path.join(WEB, "icon.png"), "rb").read(), "image/png")
         if self.path == "/api/selftest":
@@ -88,11 +89,30 @@ class H(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        host = self.headers.get("Host", "")
-        if not host.startswith(("127.0.0.1", "localhost")):
+        # CSRF / DNS-rebinding guard: exact loopback Host, same-origin Origin if sent,
+        # and a JSON content type (a cross-site form or text/plain POST cannot set it
+        # without a CORS preflight, which this server never approves).
+        def _loop(h):
+            h = (h or "").strip().lower()
+            if h.startswith("["):
+                name = h[1:].split("]")[0]
+            else:
+                name = h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+            return name in ("127.0.0.1", "localhost", "::1")
+        if not _loop(self.headers.get("Host", "")):
             return self._send(403, {"error": "forbidden"})
-        n = int(self.headers.get("Content-Length") or 0)
-        d = json.loads(self.rfile.read(n) or b"{}")
+        org = self.headers.get("Origin")
+        if org is not None and not _loop(org.split("://", 1)[-1]):
+            return self._send(403, {"error": "forbidden"})
+        if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return self._send(415, {"error": "JSON only"})
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n < 0 or n > 4_000_000:
+                raise ValueError
+            d = json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            return self._send(400, {"error": "bad request"})
         try:
             return self._route(d)
         except Exception as e:
@@ -105,7 +125,10 @@ class H(BaseHTTPRequestHandler):
                                      "playlist_items", "min_duration", "max_duration", "title_filter",
                                      "sections", "video_password", "username", "password", "extra_args",
                                      "fps", "format_sort", "container", "sponsorblock", "sb_cats",
-                                     "downloader", "concurrent_fragments", "write_meta", "name_template")
+                                     "downloader", "concurrent_fragments", "write_meta", "name_template",
+                                     "date_after", "date_before", "max_downloads", "break_on_existing", "template",
+                                     "remove_chapters", "recode_video", "remux_video", "sub_auto", "sub_format",
+                                     "netrc", "twofactor", "wait_for_video", "min_views", "max_age_limit")
                     if d.get(k) is not None and d.get(k) != ""}
             return S(200, MGR.add(d.get("urls") or [], d.get("mode", "video"), d.get("quality", "best"), d.get("afmt", "mp3"),
                                   str(d.get("bitrate", "192")), d.get("outdir") or None, **opts))
@@ -127,11 +150,13 @@ class H(BaseHTTPRequestHandler):
                 return S(200, YTDLP_STATE)
             YTDLP_STATE.update(state="updating", message="Updating yt-dlp...")
             def work():
-                r = core.update_ytdlp()
+                r = ytdlp_live.check_and_update()
                 YTDLP_STATE.update(state="done" if r["ok"] else "error", message=r["message"],
-                                   **{k: r[k] for k in ("from", "to") if k in r})
+                                   restart=bool(r.get("restart")))
             threading.Thread(target=work, daemon=True).start()
             return S(200, YTDLP_STATE)
+        if p == "/api/ytdlp/auto":
+            return S(200, ytdlp_live.set_enabled(bool(d.get("enabled"))))
         if p == "/api/sponsorblock/check":
             vid = (d.get("video_id") or "").strip()
             if not vid:
@@ -192,14 +217,30 @@ class H(BaseHTTPRequestHandler):
             return S(200, core.refresh_media_server(d["kind"]))
         if p == "/api/open-folder":
             open_folder(d["path"]); return S(200, {})
+        if p == "/api/cookies/import":
+            txt = str(d.get("text") or "").replace("\r\n", "\n").strip()
+            rows = [l for l in txt.split("\n") if l and not l.startswith("#") and l.count("\t") >= 6]
+            if not rows or len(txt) > 2_000_000:
+                return S(400, {"error": "That does not look like a cookies.txt file (Netscape format, tab-separated lines)."})
+            from . import store as _st
+            path = os.path.join(_st.data_dir(), "cookies.txt")
+            with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as fh:
+                fh.write("# Netscape HTTP Cookie File\n" + txt + "\n")
+            core.SETTINGS["cookies_file"] = path
+            core.save_settings(MGR.store)
+            return S(200, {"path": path, "cookies": len(rows)})
         if p == "/api/settings":
             for k in core._PERSISTENT_SETTINGS:
                 if k in d:
                     v = d[k]
-                    if v == "" and k in ("cookies_file", "cookies_browser", "format_sort", "name_template"):
+                    if v == "" and k in ("cookies_file", "cookies_browser", "format_sort", "name_template", "proxy", "po_token", "player_clients", "source_address", "geo_bypass_country", "user_agent", "referer"):
                         v = None
                     if v == "" and k == "ratelimit":
                         v = None
+                    if k == "templates":
+                        v = {str(n): a for n, a in (v or {}).items() if isinstance(a, dict) and str(n).strip()} if isinstance(v, dict) else {}
+                    if k == "headers":
+                        v = {str(a): str(b) for a, b in v.items()} if isinstance(v, dict) and v else None
                     core.SETTINGS[k] = v
             core.save_settings(MGR.store)
             return S(200, {k: core.SETTINGS.get(k) for k in core._PERSISTENT_SETTINGS})
@@ -214,6 +255,7 @@ def serve(port=8765, open_browser=True):
     core.load_settings(core.Store())
     MGR = core.Manager()
     SUBS = core.Subscriptions(MGR)
+    ytdlp_live.start_background()
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)  # local only
     url = f"http://127.0.0.1:{port}"
     print(f"{APP_NAME} running at {url}  (Ctrl+C to stop)")

@@ -16,7 +16,27 @@ SB_ALL_CATS = ["sponsor", "intro", "outro", "interaction", "selfpromo", "music_o
 # Player-client fallback chain, proven by Rukn 1.1.12: the default (web-family)
 # clients get "Sign in to confirm you're not a bot" on many networks, while
 # the android client still returns formats. None = yt-dlp's default clients.
-CLIENT_CHAIN = ["android", None]
+CLIENT_CHAIN = ["android", "tv", "mweb", "ios", None]
+LAST_GOOD = {"client": None}   # the player client that worked last, tried first next time
+
+
+def client_chain():
+    """Ordered player clients to try. A user list (Settings) wins; the last client that worked goes first."""
+    user = SETTINGS.get("player_clients")
+    if isinstance(user, str):
+        user = [c.strip() for c in user.split(",") if c.strip()]
+    chain = list(user) if user else list(CLIENT_CHAIN)
+    if None not in chain and not user:
+        chain.append(None)
+    g = LAST_GOOD.get("client")
+    if g is not None and g in chain:
+        chain.remove(g)
+        chain.insert(0, g)
+    return chain
+
+
+def _client_name(c):
+    return c or "default"
 NAME_TEMPLATES = {
     "title": "%(title)s.%(ext)s",
     "title_id": "%(title)s [%(id)s].%(ext)s",
@@ -28,11 +48,18 @@ SETTINGS = {"cookies_file": None, "cookies_browser": None, "ratelimit": None, "e
             "sponsorblock": "off", "sb_cats": list(SB_DEFAULT_CATS),
             "downloader": "auto", "concurrent_fragments": 4, "container": "mp4",
             "format_sort": None, "sleep_interval": 1, "name_template": "%(title)s.%(ext)s",
-            "write_meta": False, "load_aware": True}
+            "write_meta": False, "load_aware": True,
+            "proxy": None, "po_token": None, "player_clients": None, "impersonate": False,
+            "ip_version": "auto", "source_address": None, "sleep_requests": 0,
+            "download_archive": False, "live_from_start": False,
+            "geo_bypass_country": None, "restrict_filenames": False, "set_mtime": True, "user_agent": None, "referer": None, "headers": None,
+            "templates": {}}
 _PERSISTENT_SETTINGS = ("cookies_file", "cookies_browser", "ratelimit", "embed", "chapters",
                         "skip_known", "sponsorblock", "sb_cats", "downloader", "concurrent_fragments",
                         "container", "format_sort", "sleep_interval", "name_template", "write_meta",
-                        "load_aware")
+                        "load_aware", "proxy", "po_token", "player_clients", "impersonate",
+                        "ip_version", "source_address", "sleep_requests", "download_archive", "live_from_start", "geo_bypass_country", "restrict_filenames", "set_mtime", "user_agent", "referer",
+                        "headers", "templates")
 
 
 def default_dir():
@@ -65,14 +92,28 @@ def _is_transient(e):
     return False
 
 
+def botcheck_hint():
+    """Ranked next steps for the YouTube bot check, based on what is already set up."""
+    steps = []
+    if not (SETTINGS.get("cookies_file") or SETTINGS.get("cookies_browser")):
+        steps.append("1) Use your logged-in YouTube cookies: Settings > Cookies > pick your browser (or a cookies.txt file).")
+    else:
+        steps.append("1) Your cookies may be expired or from a logged-out browser: log in to YouTube again, then re-export or re-pick them.")
+    steps.append("2) Update yt-dlp (Settings > Check now); YouTube changes often.")
+    if not SETTINGS.get("po_token"):
+        steps.append("3) Advanced: add a PO token (Settings > Advanced), or install the bgutil PO-token provider.")
+    if not SETTINGS.get("proxy"):
+        steps.append("4) If you are on a VPN or a data-centre network, switch to a home connection or set a proxy.")
+    steps.append("5) Wait a few minutes: too many requests make it worse (raise the sleep between requests).")
+    return "YouTube asked this computer to prove it is not a bot. Tuneget+ already tried several player clients. " + " ".join(steps)
+
+
 def explain_error(e):
     """Plain-language cause + fix for every failure mode. Never a dead end."""
     m = " ".join(str(e).replace("ERROR: ", "").split())[:300]
     low = m.lower()
     if _is_botcheck(e):
-        return (m + " | FIX: YouTube asked this computer to prove it is not a bot. "
-                "Retry with --cookies-from-browser chrome (or --cookies cookies.txt) while logged in to "
-                "YouTube in that browser, or set it in the Health tab, then try again.")
+        return m + " | FIX: " + botcheck_hint()
     if "private" in low:
         return m + " | FIX: this video or playlist is private. Sign in with cookies that can see it."
     if "unavailable" in low or "removed" in low or "deleted" in low:
@@ -111,16 +152,64 @@ def _aria2c_version():
         return ""
 
 
+def _backoff(n):
+    """Retry wait in seconds: exponential (1,2,4,8...) capped at 30, plus random jitter."""
+    import random
+    return min(30.0, 2.0 ** n) + random.uniform(0, 1.0)
+
+
 def _base_opts(client=None):
     o = {"logger": _Quiet(), "quiet": True, "no_warnings": True, "noprogress": True,
          "retries": 10, "fragment_retries": 10, "ignoreerrors": False, "nocheckcertificate": False,
          "socket_timeout": 30, "trim_file_name": 200,
-         "retry_sleep": {"http": 5, "fragment": 5, "file_access": 5}}
+         "retry_sleep_functions": {"http": _backoff, "fragment": _backoff, "file_access": _backoff, "extractor": _backoff},
+         "extractor_retries": 5}
     if SETTINGS.get("sleep_interval"):
         o["sleep_interval"] = SETTINGS["sleep_interval"]
         o["max_sleep_interval"] = max(5, int(SETTINGS["sleep_interval"]) * 5)
+    yt_args = {}
     if client:
-        o["extractor_args"] = {"youtube": {"player_client": [client]}}
+        yt_args["player_client"] = [client]
+    if SETTINGS.get("po_token"):
+        # "CLIENT.CONTEXT+TOKEN" (e.g. web.gvs+XXXX); several tokens separated by spaces or commas
+        yt_args["po_token"] = [t for t in re.split(r"[\s,]+", str(SETTINGS["po_token"]).strip()) if t]
+    if yt_args:
+        o["extractor_args"] = {"youtube": yt_args}
+    if SETTINGS.get("proxy"):
+        o["proxy"] = SETTINGS["proxy"]
+    ipv = str(SETTINGS.get("ip_version") or "auto")
+    if SETTINGS.get("source_address"):
+        o["source_address"] = SETTINGS["source_address"]
+    elif ipv == "4":
+        o["source_address"] = "0.0.0.0"
+    elif ipv == "6":
+        o["source_address"] = "::"
+    if SETTINGS.get("sleep_requests"):
+        o["sleep_interval_requests"] = float(SETTINGS["sleep_requests"])
+    if SETTINGS.get("restrict_filenames"):
+        o["restrictfilenames"] = True
+    if SETTINGS.get("set_mtime") is False:
+        o["updatetime"] = False   # file date = download time, not the video's upload date
+    if SETTINGS.get("geo_bypass_country"):
+        o["geo_bypass_country"] = str(SETTINGS["geo_bypass_country"]).strip().upper()[:2]
+    hdrs = {}
+    if isinstance(SETTINGS.get("headers"), dict):
+        hdrs.update({str(k): str(v) for k, v in SETTINGS["headers"].items()})
+    if SETTINGS.get("user_agent"):
+        hdrs["User-Agent"] = str(SETTINGS["user_agent"])
+    if SETTINGS.get("referer"):
+        hdrs["Referer"] = str(SETTINGS["referer"])
+    if hdrs:
+        o["http_headers"] = hdrs
+    if SETTINGS.get("download_archive"):
+        from .store import data_dir
+        o["download_archive"] = os.path.join(data_dir(), "archive.txt")   # yt-dlp skips ids listed here
+    if SETTINGS.get("live_from_start"):
+        o["live_from_start"] = True
+    if SETTINGS.get("impersonate"):
+        tgt = impersonate_target()
+        if tgt is not None:
+            o["impersonate"] = tgt
     if shutil.which("node"):
         o["js_runtimes"] = {"node": {}}
     if SETTINGS["cookies_file"]:
@@ -133,29 +222,60 @@ def _base_opts(client=None):
 
 
 def _pick_error(e1, e2):
-    """Both client attempts failed: surface the most actionable error (bot-check wins)."""
+    """Several client attempts failed: surface the most actionable error (bot-check wins)."""
     if _is_botcheck(e1) and not _is_botcheck(e2):
         return e1
     return e2
 
 
+def _best_error(errors):
+    best = errors[-1]
+    for e in errors:
+        if _is_botcheck(e):
+            return e
+    return best
+
+
+def impersonate_target():
+    """Browser-impersonation target when curl_cffi is installed, else None."""
+    try:
+        import curl_cffi  # noqa: F401
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+        return ImpersonateTarget("chrome")
+    except Exception:
+        return None
+
+
+def _pause_between():
+    import random
+    time.sleep(random.uniform(0.4, 1.6))   # jitter so retries do not hit in lockstep
+
+
 def _extract_with_fallback(url, base_opts):
     """extract_info() over the player-client chain. Returns (info, client_used)."""
-    last = None
-    for client in CLIENT_CHAIN:
+    errors = []
+    for client in client_chain():
         o = dict(base_opts)
+        ea = dict(o.get("extractor_args") or {})
+        yt = dict(ea.get("youtube") or {})
+        yt.pop("player_client", None)
         if client:
-            o["extractor_args"] = {"youtube": {"player_client": [client]}}
+            yt["player_client"] = [client]
+        if yt:
+            ea["youtube"] = yt
+            o["extractor_args"] = ea
         else:
             o.pop("extractor_args", None)
         try:
             with yt_dlp.YoutubeDL(o) as y:
-                return y.extract_info(url, download=False), (client or "default")
+                info = y.extract_info(url, download=False)
+            LAST_GOOD["client"] = client
+            return info, _client_name(client)
         except Exception as e:
-            if last is not None:
-                raise _pick_error(last, e)
-            last = e
-    raise last
+            errors.append(e)
+            if len(errors) < len(client_chain()):
+                _pause_between()
+    raise _best_error(errors)
 
 
 def size_label(n):
@@ -283,7 +403,26 @@ def match_entry(entry, opts):
     tf = (opts.get("title_filter") or "").strip().lower()
     if tf and tf not in (entry.get("title") or "").lower():
         return False
+    ud = _ymd(entry.get("upload_date"))
+    if ud:   # flat playlist entries often have no date: unknown passes
+        da, db = _ymd(opts.get("date_after")), _ymd(opts.get("date_before"))
+        if da and ud < da:
+            return False
+        if db and ud > db:
+            return False
     return True
+
+
+def _ymd(v):
+    """'2026-11-30' / '20261130' -> '20261130' (sortable), else None."""
+    d = "".join(ch for ch in str(v or "") if ch.isdigit())
+    return d if len(d) == 8 else None
+
+
+def resolve_template(name):
+    """Saved command template (a dict of yt-dlp options) by name, or None."""
+    t = (SETTINGS.get("templates") or {}).get(name)
+    return dict(t) if isinstance(t, dict) else None
 
 
 def resolve_workers(spec):
@@ -362,11 +501,21 @@ def update_ytdlp():
         return {"ok": False, "reason": "error", "message": str(e)[:200]}
 
 
+def _po_provider():
+    try:
+        import importlib.util as u
+        return bool(u.find_spec("bgutil_ytdlp_pot_provider"))
+    except Exception:
+        return False
+
+
 def diagnostics():
     d = {"yt_dlp": yt_dlp.version.__version__, "ffmpeg": bool(shutil.which("ffmpeg")), "node": bool(shutil.which("node")),
          "nvenc": False, "vaapi": False, "spotdl": None,
          "aria2c": HAS_ARIA2C, "aria2c_version": _aria2c_version(),
-         "sponsorblock": False, "player_clients": ["android", "default (web family)"],
+         "sponsorblock": False, "player_clients": [_client_name(c) for c in client_chain()],
+         "impersonation": impersonate_target() is not None, "po_provider": _po_provider(),
+         "last_good_client": _client_name(LAST_GOOD["client"]) if LAST_GOOD["client"] else None,
          "ytdlp_latest": None, "ytdlp_update": False}
     if d["ffmpeg"]:
         try:
@@ -525,6 +674,15 @@ class Manager:
         concurrent_fragments, write_meta, name_template"""
         outdir = outdir or default_dir()
         os.makedirs(outdir, exist_ok=True)
+        opts = dict(opts)
+        if opts.get("template"):
+            tpl = resolve_template(opts["template"])
+            if tpl is None:
+                return {"added": [], "skipped": [], "filtered": 0,
+                        "errors": [{"url": "", "error": "No saved template named %r. | FIX: save it first (Advanced > Templates)." % opts["template"]}]}
+            merged = dict(tpl)
+            merged.update(opts.get("extra_args") or {})   # what you typed now wins over the template
+            opts["extra_args"] = merged
         added, errors, skipped, filtered = [], [], [], 0
         for url in [u.strip() for u in urls if u.strip()]:
             try:
@@ -559,13 +717,18 @@ class Manager:
             name = info.get("title") or "Playlist"
             sub = os.path.join(outdir, clean(name))
             out, filtered = [], 0
+            cap = int(opts.get("max_downloads") or 0)
             for i, e in enumerate([e for e in info["entries"] if e], 1):
-                if not match_entry(e, opts):
-                    filtered += 1
-                    continue
                 u = e.get("url") or e.get("webpage_url") or ""
                 if not u.startswith("http"):
                     u = "https://www.youtube.com/watch?v=" + e["id"]
+                if opts.get("break_on_existing") and self.store.in_history(u):
+                    break   # newest-first playlists: stop at the first one you already have
+                if not match_entry(e, opts):
+                    filtered += 1
+                    continue
+                if cap and len(out) >= cap:
+                    break
                 out.append(Job(u, f'{i:02d}. {e.get("title") or e["id"]}', mode, quality, afmt, bitrate, sub,
                                group="Playlist: " + name, opts=opts))
             if not out:
@@ -660,13 +823,18 @@ class Manager:
         if isinstance(cats, str):
             cats = [c.strip() for c in cats.split(",") if c.strip()]
         cats = [c for c in cats if c in SB_ALL_CATS] or list(SB_DEFAULT_CATS)
-        if sb == "mark":
-            o["sponsorblock_mark"] = set(cats)
-        elif sb == "remove":
-            o["sponsorblock_remove"] = set(cats)
-        elif sb == "chapter":
-            o["sponsorblock_chapter"] = True
-            o["sponsorblock_mark"] = set(cats)
+        # NOTE: yt-dlp's Python API ignores sponsorblock_* params (only its CLI parser turns them into
+        # postprocessors), so build the postprocessors ourselves.
+        sb_pps = []
+        rm_patterns = [x.strip() for x in str(j.opts.get("remove_chapters") or "").split(",") if x.strip()] \
+            if not isinstance(j.opts.get("remove_chapters"), list) else list(j.opts["remove_chapters"])
+        if HAS_FFMPEG and (sb != "off" or rm_patterns):
+            if sb != "off":
+                sb_pps.append({"key": "SponsorBlock", "categories": set(cats), "api": SB_API, "when": "after_filter"})
+            sb_pps.append({"key": "ModifyChapters", "remove_chapters_patterns": rm_patterns,
+                           "remove_sponsor_segments": set(cats) if sb == "remove" else set(),
+                           "remove_ranges": [], "sponsorblock_chapter_title": "[SponsorBlock]: %(category_names)l",
+                           "force_keyframes": False})
         # Container (remux) and format preferences (Open Video Downloader parity).
         container = j.opts.get("container") or SETTINGS.get("container") or "mp4"
         fs = j.opts.get("format_sort") or SETTINGS.get("format_sort")
@@ -680,7 +848,7 @@ class Manager:
             o["format"] = "bestaudio/best"
             if HAS_FFMPEG and j.afmt != "best":
                 pp = {"key": "FFmpegExtractAudio", "preferredcodec": j.afmt}
-                if j.afmt == "mp3":
+                if j.afmt in ("mp3", "m4a", "opus"):
                     pp["preferredquality"] = j.bitrate
                 pps.append(pp)
         else:
@@ -691,6 +859,14 @@ class Manager:
                 o["format"] = f"bv*{h}{fps_s}+ba/b{h}{fps_s}/b" if HAS_FFMPEG else f"b{h}{fps_s}/b"
             if HAS_FFMPEG:
                 o["merge_output_format"] = container
+        # Batch B: remux/recode, audio quality for every codec, subtitle options
+        rv = j.opts.get("recode_video")
+        if HAS_FFMPEG and j.mode == "video" and rv in ("mp4", "mkv", "webm", "avi", "mov", "flv"):
+            pps.append({"key": "FFmpegVideoConvertor", "preferedformat": rv})
+        rm = j.opts.get("remux_video")
+        if HAS_FFMPEG and j.mode == "video" and not rv and rm in ("mp4", "mkv", "webm", "avi", "mov", "flv"):
+            pps.append({"key": "FFmpegVideoRemuxer", "preferedformat": rm})
+        pps.extend(sb_pps)
         if HAS_FFMPEG and SETTINGS["embed"]:
             pps.append({"key": "FFmpegMetadata", "add_metadata": True, "add_chapters": bool(SETTINGS["chapters"])})
             if j.mode == "audio" and j.afmt in ("mp3", "m4a", "opus"):
@@ -698,7 +874,10 @@ class Manager:
                 pps.append({"key": "EmbedThumbnail"})
         subs = j.opts.get("subs")
         if subs:
-            o.update(writesubtitles=True, writeautomaticsub=True, subtitleslangs=list(subs))
+            o.update(writesubtitles=True, writeautomaticsub=j.opts.get("sub_auto") is not False, subtitleslangs=list(subs))
+            sf = j.opts.get("sub_format")
+            if HAS_FFMPEG and sf in ("srt", "vtt", "ass", "lrc"):
+                pps.append({"key": "FFmpegSubtitlesConvertor", "format": sf})
             if HAS_FFMPEG and j.mode == "video":
                 pps.append({"key": "FFmpegEmbedSubtitle"})
         if j.opts.get("split_chapters") and HAS_FFMPEG:
@@ -726,6 +905,28 @@ class Manager:
             o["username"] = j.opts["username"]
         if j.opts.get("password"):
             o["password"] = j.opts["password"]
+        if j.opts.get("netrc"):
+            o["usenetrc"] = True
+        if j.opts.get("twofactor"):
+            o["twofactor"] = str(j.opts["twofactor"])
+        try:
+            wv = int(j.opts.get("wait_for_video") or 0)
+        except (TypeError, ValueError):
+            wv = 0
+        if wv > 0:   # wait for a scheduled premiere/live to start: poll every 30s up to wv minutes
+            o["wait_for_video"] = (30, max(30, wv * 60))
+        # Skip videos by view count / age rating (yt-dlp match filter, built from numbers only).
+        conds = []
+        for key, field, op in (("min_views", "view_count", ">="), ("max_age_limit", "age_limit", "<=")):
+            try:
+                n = int(j.opts.get(key) or 0)
+            except (TypeError, ValueError):
+                n = 0
+            if n > 0:
+                conds.append("%s %s %d" % (field, op, n))
+        if conds:
+            from yt_dlp.utils import match_filter_func
+            o["match_filter"] = match_filter_func(" & ".join(conds))
         # Power users: any other yt-dlp option as JSON (Seal's custom-command idea).
         extra = dict(j.opts.get("extra_args") or {})
         if isinstance(extra, dict):
@@ -768,8 +969,9 @@ class Manager:
             j.state, j.pct, j.eta, j.client = "done", 100.0, 0, "spotify"
             return
         j.attempts += 1
-        last = None
-        for client in CLIENT_CHAIN:
+        errors = []
+        chain = client_chain()
+        for client in chain:
             try:
                 with yt_dlp.YoutubeDL(self._opts(j, client)) as y:
                     info = y.extract_info(j.url, download=True)
@@ -785,15 +987,16 @@ class Manager:
                         j.file = p
                         if os.path.exists(p):
                             j.size = os.path.getsize(p)
-                j.state, j.pct, j.eta, j.client = "done", 100.0, 0, (client or "default")
+                j.state, j.pct, j.eta, j.client = "done", 100.0, 0, _client_name(client)
+                LAST_GOOD["client"] = client
                 return
             except (Cancelled, Paused):
                 raise
             except Exception as e:
-                if last is not None:
-                    raise _pick_error(last, e)
-                last = e
-        raise last
+                errors.append(e)
+                if len(errors) < len(chain):
+                    _pause_between()
+        raise _best_error(errors)
 
     # ---- control
     def snapshot(self):
