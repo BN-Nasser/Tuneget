@@ -104,6 +104,19 @@ def bootstrap():
         if "yt_dlp" in sys.modules:
             return None
         sys.path.insert(0, d)
+        # A frozen app (PyInstaller) resolves its bundled copy before sys.path, so also put our own
+        # finder first for yt_dlp only. Harmless when not frozen.
+        import importlib.machinery as _m
+
+        class _Finder:
+            def find_spec(self, name, path=None, target=None):
+                if name == "yt_dlp":
+                    return _m.PathFinder.find_spec(name, [d])
+                if name.startswith("yt_dlp."):
+                    return _m.PathFinder.find_spec(name, path)
+                return None
+        fnd = _Finder()
+        sys.meta_path.insert(0, fnd)
         try:
             import yt_dlp  # noqa: F401  (import now so a broken copy is caught here)
             from yt_dlp.extractor import gen_extractor_classes
@@ -112,6 +125,8 @@ def bootstrap():
             for m in [m for m in sys.modules if m == "yt_dlp" or m.startswith("yt_dlp.")]:
                 del sys.modules[m]
             sys.path.remove(d)
+            if fnd in sys.meta_path:
+                sys.meta_path.remove(fnd)
             c["bad"].append(v)
             c["active"] = None
             c["last_message"] = "Live yt-dlp %s failed to load (%s); using the bundled one." % (v, str(e)[:100])
