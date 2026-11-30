@@ -1,5 +1,5 @@
 APP_NAME = "Tuneget+"   # single place to change the product name
-__version__ = "1.0.6"
+__version__ = "1.1.0"
 
 try:
     from . import ytdlp_live as _yl

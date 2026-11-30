@@ -89,11 +89,30 @@ class H(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        host = self.headers.get("Host", "")
-        if not host.startswith(("127.0.0.1", "localhost")):
+        # CSRF / DNS-rebinding guard: exact loopback Host, same-origin Origin if sent,
+        # and a JSON content type (a cross-site form or text/plain POST cannot set it
+        # without a CORS preflight, which this server never approves).
+        def _loop(h):
+            h = (h or "").strip().lower()
+            if h.startswith("["):
+                name = h[1:].split("]")[0]
+            else:
+                name = h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+            return name in ("127.0.0.1", "localhost", "::1")
+        if not _loop(self.headers.get("Host", "")):
             return self._send(403, {"error": "forbidden"})
-        n = int(self.headers.get("Content-Length") or 0)
-        d = json.loads(self.rfile.read(n) or b"{}")
+        org = self.headers.get("Origin")
+        if org is not None and not _loop(org.split("://", 1)[-1]):
+            return self._send(403, {"error": "forbidden"})
+        if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return self._send(415, {"error": "JSON only"})
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n < 0 or n > 4_000_000:
+                raise ValueError
+            d = json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            return self._send(400, {"error": "bad request"})
         try:
             return self._route(d)
         except Exception as e:
