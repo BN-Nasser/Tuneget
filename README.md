@@ -16,6 +16,10 @@ Paste links, preview what will be fetched, queue playlists, done.</p>
 - Subtitles, chapter markers, speed limit, schedule for later, Jellyfin/Plex refresh, dark and light theme.
 - One engine for the app window and the terminal.
 
+## What's new in 1.0.6
+
+- **Same app as 1.0.5, re-released under the new name:** the download files are now `tuneget+.exe` (Windows) and `tuneget+` (Linux), so the download buttons work again. No feature changes.
+
 ## What's new in 1.0.5
 
 - **No more bot check (usually):** downloads now try the Android YouTube client first and fall back to the default clients, then to your cookies if you set them. The queue shows which client worked.
