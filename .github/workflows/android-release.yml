@@ -9,6 +9,7 @@ name: android-release
 on:
   push:
     tags: ['v*']
+    branches: ['fix/android-ci']   # temporary: dry run on this branch, removed before merge
   workflow_dispatch:
     inputs:
       release_tag:
