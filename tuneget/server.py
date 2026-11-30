@@ -5,6 +5,7 @@ from . import APP_NAME, __version__, core, update
 WEB = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(__file__)), "tuneget", "web") \
     if getattr(sys, "_MEIPASS", None) else os.path.join(os.path.dirname(__file__), "web")
 MGR = SUBS = None
+YTDLP_STATE = {"state": "idle", "message": ""}
 
 
 def open_folder(path):
@@ -49,15 +50,30 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/state":
-            return self._send(200, {"jobs": MGR.snapshot(), "update": update.STATE})
+            return self._send(200, {"jobs": MGR.snapshot(), "update": update.STATE, "ytdlp": YTDLP_STATE})
         if self.path == "/api/config":
+            # Lightweight: no network calls here (the Health tab fetches
+            # /api/diagnostics separately, where the slow checks belong).
             return self._send(200, {"app": APP_NAME, "version": __version__, "outdir": core.default_dir(),
                                     "ffmpeg": core.HAS_FFMPEG, "video_q": core.VIDEO_QUALITIES,
-                                    "audio_fmt": core.AUDIO_FORMATS, "bitrates": core.AUDIO_BITRATES})
+                                    "audio_fmt": core.AUDIO_FORMATS, "bitrates": core.AUDIO_BITRATES,
+                                    "sponsorblock_modes": ["off", "mark", "remove", "chapter"],
+                                    "sb_cats": core.SB_ALL_CATS, "sb_default_cats": core.SB_DEFAULT_CATS,
+                                    "downloaders": ["auto", "native", "aria2c"],
+                                    "containers": ["mp4", "mkv", "webm"],
+                                    "name_templates": core.NAME_TEMPLATES,
+                                    "aria2c": core.HAS_ARIA2C, "aria2c_version": core._aria2c_version(),
+                                    "sponsorblock_ok": None,
+                                    "player_clients": ["android", "default (web family)"],
+                                    "ytdlp_latest": None,
+                                    "ytdlp_update": False,
+                                    "settings": {k: core.SETTINGS.get(k) for k in core._PERSISTENT_SETTINGS}})
         if self.path == "/api/history":
             return self._send(200, {"items": MGR.store.history()})
         if self.path == "/api/update/check":
             return self._send(200, update.check())
+        if self.path == "/api/ytdlp/status":
+            return self._send(200, YTDLP_STATE)
         if self.path in ("/icon.png", "/favicon.ico"):
             return self._send(200, open(os.path.join(WEB, "icon.png"), "rb").read(), "image/png")
         if self.path == "/api/selftest":
@@ -85,7 +101,12 @@ class H(BaseHTTPRequestHandler):
     def _route(self, d):
         p, S = self.path, self._send
         if p == "/api/add":
-            opts = {k: d[k] for k in ("format_id", "subs", "split_chapters", "ratelimit_kbps", "run_at", "force") if d.get(k)}
+            opts = {k: d[k] for k in ("format_id", "subs", "split_chapters", "ratelimit_kbps", "run_at", "force",
+                                     "playlist_items", "min_duration", "max_duration", "title_filter",
+                                     "sections", "video_password", "username", "password", "extra_args",
+                                     "fps", "format_sort", "container", "sponsorblock", "sb_cats",
+                                     "downloader", "concurrent_fragments", "write_meta", "name_template")
+                    if d.get(k) is not None and d.get(k) != ""}
             return S(200, MGR.add(d.get("urls") or [], d.get("mode", "video"), d.get("quality", "best"), d.get("afmt", "mp3"),
                                   str(d.get("bitrate", "192")), d.get("outdir") or None, **opts))
         if p == "/api/update/download":
@@ -101,6 +122,24 @@ class H(BaseHTTPRequestHandler):
                 else:
                     subprocess.Popen(["xdg-open", os.path.dirname(f)])
             return S(200, {"ok": bool(f)})
+        if p == "/api/ytdlp/update":
+            if YTDLP_STATE.get("state") == "updating":
+                return S(200, YTDLP_STATE)
+            YTDLP_STATE.update(state="updating", message="Updating yt-dlp...")
+            def work():
+                r = core.update_ytdlp()
+                YTDLP_STATE.update(state="done" if r["ok"] else "error", message=r["message"],
+                                   **{k: r[k] for k in ("from", "to") if k in r})
+            threading.Thread(target=work, daemon=True).start()
+            return S(200, YTDLP_STATE)
+        if p == "/api/sponsorblock/check":
+            vid = (d.get("video_id") or "").strip()
+            if not vid:
+                url = d.get("url") or ""
+                import re as _re
+                m = _re.search(r"(?:v=|youtu\.be/|shorts/)([A-Za-z0-9_-]{11})", url)
+                vid = m.group(1) if m else url
+            return S(200, core.sponsorblock_check(vid))
         if p == "/api/selftest":
             if ST.get("running"):
                 return S(200, ST)
@@ -154,10 +193,16 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/open-folder":
             open_folder(d["path"]); return S(200, {})
         if p == "/api/settings":
-            for k in ("cookies_file", "cookies_browser", "ratelimit", "embed", "chapters", "skip_known"):
+            for k in core._PERSISTENT_SETTINGS:
                 if k in d:
-                    core.SETTINGS[k] = d[k] or None if k not in ("embed", "chapters", "skip_known") else bool(d[k])
-            return S(200, core.SETTINGS)
+                    v = d[k]
+                    if v == "" and k in ("cookies_file", "cookies_browser", "format_sort", "name_template"):
+                        v = None
+                    if v == "" and k == "ratelimit":
+                        v = None
+                    core.SETTINGS[k] = v
+            core.save_settings(MGR.store)
+            return S(200, {k: core.SETTINGS.get(k) for k in core._PERSISTENT_SETTINGS})
         S(404, {"error": "not found"})
 
 
@@ -166,6 +211,7 @@ ST = {"running": False, "results": [], "current": ""}
 
 def serve(port=8765, open_browser=True):
     global MGR, SUBS
+    core.load_settings(core.Store())
     MGR = core.Manager()
     SUBS = core.Subscriptions(MGR)
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)  # local only
