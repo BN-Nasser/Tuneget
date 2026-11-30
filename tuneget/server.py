@@ -5,6 +5,7 @@ from . import APP_NAME, __version__, core, update
 WEB = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(__file__)), "tuneget", "web") \
     if getattr(sys, "_MEIPASS", None) else os.path.join(os.path.dirname(__file__), "web")
 MGR = SUBS = None
+from . import ytdlp_live
 YTDLP_STATE = {"state": "idle", "message": ""}
 
 
@@ -73,7 +74,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/update/check":
             return self._send(200, update.check())
         if self.path == "/api/ytdlp/status":
-            return self._send(200, YTDLP_STATE)
+            return self._send(200, dict(YTDLP_STATE, **ytdlp_live.status()))
         if self.path in ("/icon.png", "/favicon.ico"):
             return self._send(200, open(os.path.join(WEB, "icon.png"), "rb").read(), "image/png")
         if self.path == "/api/selftest":
@@ -127,11 +128,13 @@ class H(BaseHTTPRequestHandler):
                 return S(200, YTDLP_STATE)
             YTDLP_STATE.update(state="updating", message="Updating yt-dlp...")
             def work():
-                r = core.update_ytdlp()
+                r = ytdlp_live.check_and_update()
                 YTDLP_STATE.update(state="done" if r["ok"] else "error", message=r["message"],
-                                   **{k: r[k] for k in ("from", "to") if k in r})
+                                   restart=bool(r.get("restart")))
             threading.Thread(target=work, daemon=True).start()
             return S(200, YTDLP_STATE)
+        if p == "/api/ytdlp/auto":
+            return S(200, ytdlp_live.set_enabled(bool(d.get("enabled"))))
         if p == "/api/sponsorblock/check":
             vid = (d.get("video_id") or "").strip()
             if not vid:
@@ -214,6 +217,7 @@ def serve(port=8765, open_browser=True):
     core.load_settings(core.Store())
     MGR = core.Manager()
     SUBS = core.Subscriptions(MGR)
+    ytdlp_live.start_background()
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)  # local only
     url = f"http://127.0.0.1:{port}"
     print(f"{APP_NAME} running at {url}  (Ctrl+C to stop)")
