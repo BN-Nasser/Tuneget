@@ -30,6 +30,14 @@ jobs:
         run: .\dist\tuneget.exe health; exit 0
         shell: pwsh
         if: runner.os == 'Windows'
+      - name: Self test from the built binary (Linux, informational)
+        # Exercises the player-client chain and SponsorBlock check on a real
+        # runner. May fail when YouTube bot-checks the runner, so it never
+        # fails the build — read the log instead.
+        run: ./dist/tuneget selftest || true
+        shell: bash
+        continue-on-error: true
+        if: runner.os == 'Linux'
       - name: Verify the icon is embedded in the exe (Windows)
         shell: pwsh
         if: runner.os == 'Windows'
