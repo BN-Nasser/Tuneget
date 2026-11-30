@@ -163,6 +163,8 @@ def add_dl_opts(d):
     d.add_argument("--sub-format", default=None, choices=["srt", "vtt", "ass", "lrc"], help="convert subtitles to this format")
     d.add_argument("--netrc", action="store_true", help="read logins from your ~/.netrc file")
     d.add_argument("--twofactor", default=None, metavar="CODE", help="two-factor code for a site login")
+    d.add_argument("--min-views", type=int, default=None, metavar="N", help="skip videos with fewer than N views")
+    d.add_argument("--max-age-limit", type=int, default=None, metavar="AGE", help="skip videos rated above this age (e.g. 18)")
     d.add_argument("--wait-for-video", type=int, default=None, metavar="MIN", help="if the video is a scheduled premiere/live, wait up to MIN minutes for it")
     d.add_argument("--extra-args", default=None, metavar="JSON",
                    help='any other yt-dlp option as JSON, e.g. \'{"sleep_interval": 5}\'')
@@ -445,6 +447,8 @@ def dispatch(a):
     if getattr(a, "netrc", False): opts["netrc"] = True
     if getattr(a, "twofactor", None): opts["twofactor"] = a.twofactor
     if getattr(a, "wait_for_video", None): opts["wait_for_video"] = a.wait_for_video
+    if getattr(a, "min_views", None): opts["min_views"] = a.min_views
+    if getattr(a, "max_age_limit", None): opts["max_age_limit"] = a.max_age_limit
     if getattr(a, "sleep_interval", None) is not None: opts["sleep_interval"] = a.sleep_interval
     if getattr(a, "extra_args", None):
         try:

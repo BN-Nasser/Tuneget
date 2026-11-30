@@ -109,7 +109,7 @@ class H(BaseHTTPRequestHandler):
                                      "downloader", "concurrent_fragments", "write_meta", "name_template",
                                      "date_after", "date_before", "max_downloads", "break_on_existing", "template",
                                      "remove_chapters", "recode_video", "remux_video", "sub_auto", "sub_format",
-                                     "netrc", "twofactor", "wait_for_video")
+                                     "netrc", "twofactor", "wait_for_video", "min_views", "max_age_limit")
                     if d.get(k) is not None and d.get(k) != ""}
             return S(200, MGR.add(d.get("urls") or [], d.get("mode", "video"), d.get("quality", "best"), d.get("afmt", "mp3"),
                                   str(d.get("bitrate", "192")), d.get("outdir") or None, **opts))
@@ -198,6 +198,18 @@ class H(BaseHTTPRequestHandler):
             return S(200, core.refresh_media_server(d["kind"]))
         if p == "/api/open-folder":
             open_folder(d["path"]); return S(200, {})
+        if p == "/api/cookies/import":
+            txt = str(d.get("text") or "").replace("\r\n", "\n").strip()
+            rows = [l for l in txt.split("\n") if l and not l.startswith("#") and l.count("\t") >= 6]
+            if not rows or len(txt) > 2_000_000:
+                return S(400, {"error": "That does not look like a cookies.txt file (Netscape format, tab-separated lines)."})
+            from . import store as _st
+            path = os.path.join(_st.data_dir(), "cookies.txt")
+            with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as fh:
+                fh.write("# Netscape HTTP Cookie File\n" + txt + "\n")
+            core.SETTINGS["cookies_file"] = path
+            core.save_settings(MGR.store)
+            return S(200, {"path": path, "cookies": len(rows)})
         if p == "/api/settings":
             for k in core._PERSISTENT_SETTINGS:
                 if k in d:

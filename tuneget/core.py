@@ -915,6 +915,18 @@ class Manager:
             wv = 0
         if wv > 0:   # wait for a scheduled premiere/live to start: poll every 30s up to wv minutes
             o["wait_for_video"] = (30, max(30, wv * 60))
+        # Skip videos by view count / age rating (yt-dlp match filter, built from numbers only).
+        conds = []
+        for key, field, op in (("min_views", "view_count", ">="), ("max_age_limit", "age_limit", "<=")):
+            try:
+                n = int(j.opts.get(key) or 0)
+            except (TypeError, ValueError):
+                n = 0
+            if n > 0:
+                conds.append("%s %s %d" % (field, op, n))
+        if conds:
+            from yt_dlp.utils import match_filter_func
+            o["match_filter"] = match_filter_func(" & ".join(conds))
         # Power users: any other yt-dlp option as JSON (Seal's custom-command idea).
         extra = dict(j.opts.get("extra_args") or {})
         if isinstance(extra, dict):
