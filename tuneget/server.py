@@ -199,7 +199,7 @@ class H(BaseHTTPRequestHandler):
             for k in core._PERSISTENT_SETTINGS:
                 if k in d:
                     v = d[k]
-                    if v == "" and k in ("cookies_file", "cookies_browser", "format_sort", "name_template"):
+                    if v == "" and k in ("cookies_file", "cookies_browser", "format_sort", "name_template", "proxy", "po_token", "player_clients", "source_address"):
                         v = None
                     if v == "" and k == "ratelimit":
                         v = None

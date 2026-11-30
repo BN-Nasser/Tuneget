@@ -25,17 +25,16 @@ def _opts(d, client=None, **kw):
 def _download_with_chain(url, d, **kw):
     """Download over the player-client chain (android first, then default).
     Returns the client that worked."""
-    last = None
-    for client in core.CLIENT_CHAIN:
+    errors = []
+    for client in core.client_chain():
         try:
             with yt_dlp.YoutubeDL(_opts(d, client, **kw)) as y:
                 y.download([url])
+            core.LAST_GOOD["client"] = client
             return client or "default"
         except Exception as e:
-            if last is not None:
-                raise core._pick_error(last, e)
-            last = e
-    raise last
+            errors.append(e)
+    raise core._best_error(errors)
 
 
 def _ffprobe_chapters(path):
