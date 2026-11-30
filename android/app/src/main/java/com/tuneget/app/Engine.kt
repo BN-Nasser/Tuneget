@@ -325,6 +325,19 @@ class Engine(private val app: App, workers: Int = 3) {
     ): JSONObject {
         val out = outdir?.takeIf { it.isNotBlank() } ?: defaultOutdir()
         File(out).mkdirs()
+        val tplName = opts.optString("template").trim()
+        if (tplName.isNotEmpty()) {
+            val tpl = settingsTemplates().optJSONObject(tplName)
+                ?: return JSONObject().apply {
+                    put("added", JSONArray()); put("skipped", JSONArray())
+                    put("errors", JSONArray().put(JSONObject().apply {
+                        put("url", ""); put("error", "No saved template named '$tplName'. | FIX: save it first (Advanced > Templates).")
+                    }))
+                }
+            val merged = JSONObject(tpl.toString())
+            opts.optJSONObject("extra_args")?.let { x -> x.keys().forEach { k -> merged.put(k, x.get(k)) } }  // typed options win
+            opts.put("extra_args", merged)
+        }
         val added = JSONArray()
         val errors = JSONArray()
         val skipped = JSONArray()
@@ -373,9 +386,20 @@ class Engine(private val app: App, workers: Int = 3) {
         val info = dumpJson(url, flat = true, extra = opts)
         val entries = info.optJSONArray("entries")
         if (info.optString("_type") == "playlist" || entries != null) {
-            val es = (0 until (entries?.length() ?: 0)).map { entries!!.getJSONObject(it) }
-                .filter { it.optString("id").isNotEmpty() || it.optString("url").isNotEmpty() }
-                .filter { playlistEntryKept(it, opts) }
+            val cap = opts.optInt("max_downloads", 0)
+            val es = ArrayList<JSONObject>()
+            for (i in 0 until (entries?.length() ?: 0)) {
+                val e = entries!!.getJSONObject(i)
+                if (e.optString("id").isEmpty() && e.optString("url").isEmpty()) continue
+                if (opts.optBoolean("break_on_existing")) {
+                    var eu = e.optString("url").ifEmpty { e.optString("webpage_url") }
+                    if (!eu.startsWith("http")) eu = "https://www.youtube.com/watch?v=" + e.optString("id")
+                    if (store.inHistory(eu)) break   // stop at the first video you already have
+                }
+                if (!playlistEntryKept(e, opts)) continue
+                if (cap > 0 && es.size >= cap) break
+                es.add(e)
+            }
             if (es.isEmpty()) throw RuntimeException("Playlist is empty, private, or nothing matches the filters")
             val name = info.optString("title").ifEmpty { "Playlist" }
             val sub = File(outdir, clean(name)).absolutePath
@@ -397,6 +421,12 @@ class Engine(private val app: App, workers: Int = 3) {
         )
     }
 
+    /** "2026-11-30" or "20261130" -> "20261130" (sortable), else null. */
+    private fun ymd(v: String?): String? {
+        val d = (v ?: "").filter { it.isDigit() }
+        return if (d.length == 8) d else null
+    }
+
     /** Playlist filters from the 1.0.5 desktop app (min/max duration in seconds, title contains). */
     private fun playlistEntryKept(e: JSONObject, opts: JSONObject): Boolean {
         if (opts.has("min_duration") && !opts.isNull("min_duration")) {
@@ -411,6 +441,12 @@ class Engine(private val app: App, workers: Int = 3) {
         if (tf.isNotEmpty()) {
             val t = e.optString("title")
             if (!t.contains(tf, ignoreCase = true)) return false
+        }
+        val ud = ymd(e.optString("upload_date"))
+        if (ud != null) {   // flat entries often have no date: unknown passes
+            val da = ymd(opts.optString("date_after")); val db = ymd(opts.optString("date_before"))
+            if (da != null && ud < da) return false
+            if (db != null && ud > db) return false
         }
         return true
     }
@@ -429,6 +465,9 @@ class Engine(private val app: App, workers: Int = 3) {
         r.addOption("--retry-sleep", "extractor:exp=1:30")
         r.addOption("--retry-sleep", "file_access:5")
         settingsProxy().takeIf { it.isNotEmpty() }?.let { r.addOption("--proxy", it) }
+        settingsGeo().takeIf { it.length == 2 }?.let { r.addOption("--geo-bypass-country", it.uppercase()) }
+        settingsUserAgent().takeIf { it.isNotEmpty() }?.let { r.addOption("--user-agent", it) }
+        settingsReferer().takeIf { it.isNotEmpty() }?.let { r.addOption("--referer", it) }
         when {
             settingsSourceAddress().isNotEmpty() -> r.addOption("--source-address", settingsSourceAddress())
             settingsIpVersion() == "4" -> r.addOption("--force-ipv4")
@@ -1073,6 +1112,10 @@ class Engine(private val app: App, workers: Int = 3) {
     fun settingsNameTemplate(): String = prefs().getString("name_template", "") ?: ""
     fun settingsWriteMeta(): Boolean = prefs().getBoolean("write_meta", false)
 
+    fun settingsGeo(): String = (prefs().getString("geo_bypass_country", "") ?: "").trim()
+    fun settingsUserAgent(): String = (prefs().getString("user_agent", "") ?: "").trim()
+    fun settingsReferer(): String = (prefs().getString("referer", "") ?: "").trim()
+    fun settingsTemplates(): JSONObject = try { JSONObject(prefs().getString("templates", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
     fun settingsProxy(): String = prefs().getString("proxy", "") ?: ""
     fun settingsPoToken(): String = prefs().getString("po_token", "") ?: ""
     fun settingsPlayerClients(): List<String> =
@@ -1086,6 +1129,10 @@ class Engine(private val app: App, workers: Int = 3) {
 
     fun settingsJson(): JSONObject = JSONObject().apply {
         put("proxy", settingsProxy())
+        put("geo_bypass_country", settingsGeo())
+        put("user_agent", settingsUserAgent())
+        put("referer", settingsReferer())
+        put("templates", settingsTemplates())
         put("po_token", settingsPoToken())
         put("player_clients", JSONArray(settingsPlayerClients()))
         put("ip_version", settingsIpVersion())
@@ -1136,6 +1183,10 @@ class Engine(private val app: App, workers: Int = 3) {
         if (d.has("name_template")) e.putString("name_template", d.optString("name_template"))
         if (d.has("write_meta")) e.putBoolean("write_meta", d.optBoolean("write_meta", false))
         if (d.has("proxy")) e.putString("proxy", d.optString("proxy"))
+        if (d.has("geo_bypass_country")) e.putString("geo_bypass_country", d.optString("geo_bypass_country"))
+        if (d.has("user_agent")) e.putString("user_agent", d.optString("user_agent"))
+        if (d.has("referer")) e.putString("referer", d.optString("referer"))
+        if (d.has("templates")) e.putString("templates", (d.optJSONObject("templates") ?: JSONObject()).toString())
         if (d.has("po_token")) e.putString("po_token", d.optString("po_token"))
         if (d.has("player_clients")) {
             val a = d.optJSONArray("player_clients")

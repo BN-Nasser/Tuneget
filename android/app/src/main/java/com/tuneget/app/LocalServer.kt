@@ -266,7 +266,8 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
             "playlist_items", "min_duration", "max_duration", "title_filter",
             "sections", "video_password", "username", "password", "extra_args",
             "fps", "format_sort", "container", "sponsorblock", "sb_cats",
-            "downloader", "concurrent_fragments", "write_meta", "name_template"
+            "downloader", "concurrent_fragments", "write_meta", "name_template",
+            "date_after", "date_before", "max_downloads", "break_on_existing", "template"
         )
 
         fun parseImportList(text: String): Pair<List<String>, JSONArray> {
