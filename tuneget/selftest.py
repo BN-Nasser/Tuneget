@@ -12,24 +12,30 @@ TIP = ("YouTube asked this computer to prove it is not a bot. Fix: Health tab (o
 
 
 def _why(e):
-    m = " ".join(str(e).replace("ERROR: ", "").split())[:260]
-    low = m.lower()
-    if "sign in" in low or "bot" in low or "cookies" in low:
-        return "YouTube bot check blocked this request. " + TIP
-    if "no match found" in low:
-        return m + " | TIP: Spotify songs are fetched from YouTube, so the same bot check applies. " + TIP
-    if "ffmpeg" in low:
-        return m + " | TIP: install ffmpeg (Windows: winget install ffmpeg)."
-    if "urlopen" in low or "resolve" in low or "timed out" in low or "network" in low:
-        return m + " | TIP: no internet connection, or a firewall is blocking it."
-    return m
+    return core.explain_error(e)
 
 
-def _opts(d, **kw):
-    o = core._base_opts()
+def _opts(d, client=None, **kw):
+    o = core._base_opts(client)
     o.update(outtmpl=os.path.join(d, "%(id)s.%(ext)s"), format="worst[ext=mp4]/worst", socket_timeout=20)
     o.update(kw)
     return o
+
+
+def _download_with_chain(url, d, **kw):
+    """Download over the player-client chain (android first, then default).
+    Returns the client that worked."""
+    last = None
+    for client in core.CLIENT_CHAIN:
+        try:
+            with yt_dlp.YoutubeDL(_opts(d, client, **kw)) as y:
+                y.download([url])
+            return client or "default"
+        except Exception as e:
+            if last is not None:
+                raise core._pick_error(last, e)
+            last = e
+    raise last
 
 
 def _ffprobe_chapters(path):
@@ -39,41 +45,40 @@ def _ffprobe_chapters(path):
 
 
 def t_video(d):
-    with yt_dlp.YoutubeDL(_opts(d)) as y:
-        y.download([VIDEO])
+    client = _download_with_chain(VIDEO, d)
     f = glob.glob(os.path.join(d, "jNQXAC9IVRw.*"))
     assert f and os.path.getsize(f[0]) > 10000, "no file written"
-    return "downloaded %s (%d KB)" % (os.path.basename(f[0]), os.path.getsize(f[0]) // 1024)
+    return "downloaded %s (%d KB) via the %s player client" % (
+        os.path.basename(f[0]), os.path.getsize(f[0]) // 1024, client)
 
 
 def t_playlist(d):
     from yt_dlp.utils import download_range_func
-    o = _opts(d, download_ranges=download_range_func(None, [(0, 8)]), force_keyframes_at_cuts=False)
-    o["outtmpl"] = os.path.join(d, "pl_%(playlist_index)s.%(ext)s")
-    with yt_dlp.YoutubeDL(o) as y:
-        y.download([PLAYLIST])
+    client = _download_with_chain(
+        PLAYLIST, d, download_ranges=download_range_func(None, [(0, 8)]), force_keyframes_at_cuts=False,
+        outtmpl=os.path.join(d, "pl_%(playlist_index)s.%(ext)s"))
     f = glob.glob(os.path.join(d, "pl_*"))
     assert len(f) >= 2, "expected 2 playlist items, got %d" % len(f)
-    return "2 playlist items downloaded (first 8 seconds each, to keep the test small)"
+    return "2 playlist items downloaded (first 8 seconds each, to keep the test small) via %s" % client
 
 
 def t_audio(d):
     if not shutil.which("ffmpeg"):
         raise RuntimeError("ffmpeg not found")
-    o = _opts(d, format="bestaudio/best", postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "128"}])
-    o["outtmpl"] = os.path.join(d, "aud_%(id)s.%(ext)s")
-    with yt_dlp.YoutubeDL(o) as y:
-        y.download([VIDEO])
+    _download_with_chain(
+        VIDEO, d, format="bestaudio/best",
+        postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "128"}],
+        outtmpl=os.path.join(d, "aud_%(id)s.%(ext)s"))
     f = glob.glob(os.path.join(d, "aud_*.mp3"))
     assert f and os.path.getsize(f[0]) > 5000, "no mp3 written"
     return "mp3 written (%d KB)" % (os.path.getsize(f[0]) // 1024)
 
 
 def t_subs(d):
-    o = _opts(d, skip_download=True, writesubtitles=True, writeautomaticsub=True, subtitleslangs=["en"], subtitlesformat="vtt/srt/best")
-    o["outtmpl"] = os.path.join(d, "sub_%(id)s.%(ext)s")
-    with yt_dlp.YoutubeDL(o) as y:
-        y.download([VIDEO])
+    _download_with_chain(
+        VIDEO, d, skip_download=True, writesubtitles=True, writeautomaticsub=True,
+        subtitleslangs=["en"], subtitlesformat="vtt/srt/best",
+        outtmpl=os.path.join(d, "sub_%(id)s.%(ext)s"))
     f = glob.glob(os.path.join(d, "sub_*.vtt")) + glob.glob(os.path.join(d, "sub_*.srt"))
     if not f:
         return "SKIP", "this video offers no English captions right now (not an app error)"
@@ -92,6 +97,13 @@ def t_chapters(d):
     return "chapter markers written and read back (2 of 2). No internet needed."
 
 
+def t_sponsorblock(d):
+    r = core.sponsorblock_check("jNQXAC9IVRw")
+    if not r["reachable"]:
+        return "SKIP", "the SponsorBlock service did not answer (%s). Check your connection." % r.get("error", "")
+    return "SponsorBlock API reachable, %d segment(s) found for the test video" % r["segments"]
+
+
 class _FakeJob:
     state = ""; file = ""
     def hook(self, d): pass
@@ -108,8 +120,9 @@ def t_spotify(d):
     return "downloaded " + name
 
 
-STEPS = [("Single video", t_video), ("2-item playlist", t_playlist), ("Audio extract (mp3)", t_audio),
-         ("Subtitle", t_subs), ("Chapter embed (offline)", t_chapters), ("Spotify track", t_spotify)]
+STEPS = [("Single video (client chain)", t_video), ("2-item playlist", t_playlist), ("Audio extract (mp3)", t_audio),
+         ("Subtitle", t_subs), ("Chapter embed (offline)", t_chapters), ("SponsorBlock API", t_sponsorblock),
+         ("Spotify track", t_spotify)]
 
 
 def run(progress=None):
