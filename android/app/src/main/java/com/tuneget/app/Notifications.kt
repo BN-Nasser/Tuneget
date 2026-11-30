@@ -27,7 +27,7 @@ object Notifications {
         }
     }
 
-    /** A new Tuneget version is available — the app found it by itself, no tap needed to check. */
+    /** A new Tuneget+ version is available — the app found it by itself, no tap needed to check. */
     fun updateAvailable(app: Context, version: String, notes: String) {
         try {
             val tap = PendingIntent.getActivity(
@@ -36,7 +36,7 @@ object Notifications {
             )
             val n = NotificationCompat.Builder(app, "updates")
                 .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle("Tuneget $version is available")
+                .setContentTitle("Tuneget+ $version is available")
                 .setContentText(if (notes.isNotBlank()) notes.take(120) else "Tap to download the update.")
                 .setContentIntent(tap)
                 .setAutoCancel(true)

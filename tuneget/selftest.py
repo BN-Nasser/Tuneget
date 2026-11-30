@@ -1,4 +1,4 @@
-"""tuneget selftest: real checks on this computer, each with PASS / FAIL / SKIP and the reason."""
+"""tuneget+ selftest: real checks on this computer, each with PASS / FAIL / SKIP and the reason."""
 import glob, os, shutil, subprocess, tempfile, time
 import yt_dlp
 from . import core, spotify

@@ -15,10 +15,10 @@ import java.util.UUID
 class App : Application() {
 
     companion object {
-        const val APP_NAME = "Tuneget"
+        const val APP_NAME = "Tuneget+"
         const val VERSION = "1.0.5"
         const val UPDATE_URL =
-            "https://raw.githubusercontent.com/BN-Nasser/Tuneget/main/latest.json"
+            "https://raw.githubusercontent.com/BN-Nasser/TunegetPlus/main/latest.json"
         lateinit var instance: App
             private set
     }

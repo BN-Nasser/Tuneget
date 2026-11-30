@@ -1,4 +1,4 @@
-# Tuneget Android — build handoff (v1.0.5, BUILDING 2026-11-30)
+# Tuneget+ Android — build handoff (v1.0.5, BUILDING 2026-11-30)
 
 Status: **the app compiles, unit tests pass (13/13), lint passes, debug APK builds.**
 APK: `app/build/outputs/apk/debug/app-debug.apk` — 33,150,423 bytes, package `com.tuneget.app`,
@@ -57,7 +57,7 @@ On-device testing is still MOHAMED's step (no emulator in this VM: no /dev/kvm).
 - `assets/www/index.html`: desktop 1.0.5 copy + Android adaptations (done-branch text +
   "Open installer" button → `/api/update/open`; periodic auto-check every 30 min).
 - `MediaStoreExport.kt`: API 29+ uses MediaStore.Downloads; API 26–28 falls back to a
-  plain file copy into public Downloads/Tuneget (needs WRITE_EXTERNAL_STORAGE there;
+  plain file copy into public Downloads/Tuneget+ (needs WRITE_EXTERNAL_STORAGE there;
   on failure the file stays in the app folder — caller handles null).
 - `app/build.gradle`: versionCode 2, versionName "1.0.5".
 - `LogicTest.kt`: 13 unit tests (bot-check/transient detection, explainError fixes,
@@ -88,12 +88,12 @@ On-device testing is still MOHAMED's step (no emulator in this VM: no /dev/kvm).
   plus the two Android adaptations above. LocalServer.kt implements the desktop /api protocol.
 - Engine: youtubedl-android 0.14.0 + ffmpeg 0.14.0 (jitpack). arm64-v8a only. minSdk 26, target 34.
 - Spotify = embed-page scrape (Spotify.kt) + ytsearch resolve + ffmpeg retag/cover. No spotdl on Android.
-- Downloads -> app-private files dir, then MediaStore/export copy into Download/Tuneget.
+- Downloads -> app-private files dir, then MediaStore/export copy into Download/Tuneget+.
 - Update contract: UPDATE_URL in App.kt -> latest.json
   {version, released, notes, windows_url, linux_url, android_url}. GET /api/update/check,
   POST /api/update/download, "update" block in /api/state. Install via FileProvider.
 - Session: WebView loads /?t=<token>, server sets TUNEGET_SESSION cookie; POSTs require it + Host 127.0.0.1.
-- Icon: Play Ring concept 2 from tuneget-app/assets/tuneget-icon.svg (rendered to PNGs, already in res/).
+- Icon: Play Ring concept 2 from assets/tuneget+-icon.svg (in this repo; rendered to PNGs, already in res/).
 
 ## Still to do (on-device, MOHAMED)
 - Install the debug APK on his phone; run a real download (YouTube is blocked from this

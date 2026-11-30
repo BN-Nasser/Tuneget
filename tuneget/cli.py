@@ -65,16 +65,16 @@ def print_menu():
     print(dim("  Download YouTube videos and playlists, and Spotify playlists, from the terminal."))
     print(bold("\n  Commands"))
     for a, b in COMMANDS:
-        print("    " + cyan(("tuneget " + a).ljust(42)) + " " + b)
+        print("    " + cyan(("tuneget+ " + a).ljust(42)) + " " + b)
     print(bold("\n  Examples"))
-    for e in ("tuneget get https://youtube.com/playlist?list=... -a -f mp3 -b 320",
-              "tuneget get LINK1 LINK2 LINK3 -q 1080 --subs en --limit 2000",
-              "tuneget get https://open.spotify.com/playlist/...",
-              "tuneget get LINK --sponsorblock remove --downloader aria2c --container mkv",
-              "tuneget preview LINK1 LINK2",
-              'tuneget get LINK --at "2026-12-01 03:00"     (waits in this window)'):
+    for e in ("tuneget+ get https://youtube.com/playlist?list=... -a -f mp3 -b 320",
+              "tuneget+ get LINK1 LINK2 LINK3 -q 1080 --subs en --limit 2000",
+              "tuneget+ get https://open.spotify.com/playlist/...",
+              "tuneget+ get LINK --sponsorblock remove --downloader aria2c --container mkv",
+              "tuneget+ preview LINK1 LINK2",
+              'tuneget+ get LINK --at "2026-12-01 03:00"     (waits in this window)'):
         print("    " + dim(e))
-    print(dim("\n  Help for any command: tuneget <command> --help\n"))
+    print(dim("\n  Help for any command: tuneget+ <command> --help\n"))
 
 
 def parse_when(s):
@@ -119,7 +119,7 @@ def add_dl_opts(d):
     d.add_argument("-q", "--quality", default="best", help="video: best/2160/1440/1080/720/480/360/240 (default best)")
     d.add_argument("-f", "--format", default="mp3", help="audio: mp3/m4a/opus/best (default mp3)")
     d.add_argument("-b", "--bitrate", default="192", help="mp3 kbps: 128/192/256/320 (default 192)")
-    d.add_argument("-o", "--out", default=None, help="output folder (default ~/Downloads/Tuneget)")
+    d.add_argument("-o", "--out", default=None, help="output folder (default ~/Downloads/Tuneget+)")
     d.add_argument("-j", "--jobs", default="3", help="parallel downloads: 1-8 or auto (default 3)")
     d.add_argument("--subs", default=None, metavar="LANGS", help="embed subtitles, e.g. en,ar")
     d.add_argument("--split-chapters", "--chapters", dest="chapters", action="store_true", help="split into one file per chapter")
@@ -158,15 +158,15 @@ def add_dl_opts(d):
 
 
 def build_parser():
-    ap = argparse.ArgumentParser(prog="tuneget", description="%s: download YouTube videos/playlists and Spotify playlists." % APP_NAME,
-                                 epilog="Run 'tuneget' with no arguments for the command menu.")
+    ap = argparse.ArgumentParser(prog="tuneget+", description="%s: download YouTube videos/playlists and Spotify playlists." % APP_NAME,
+                                 epilog="Run 'tuneget+' with no arguments for the command menu.")
     ap.add_argument("--version", action="version", version="%s %s" % (APP_NAME, __version__))
     sub = ap.add_subparsers(dest="cmd", metavar="command")
     d = sub.add_parser("get", help="download one or more links (video, playlist, Spotify)",
                        description="Download videos, whole playlists or Spotify links. Several links at once.")
     d.add_argument("urls", nargs="+", metavar="URL")
     add_dl_opts(d)
-    d.add_argument("--format-id", default=None, help="exact format id from 'tuneget info'")
+    d.add_argument("--format-id", default=None, help="exact format id from 'tuneget+ info'")
     d.add_argument("--at", default=None, metavar="TIME", help='start later: "2026-12-01 03:00" or "03:00". Keep this window open.')
     d.add_argument("-y", "--yes", action="store_true", help="skip the preview question")
     pv = sub.add_parser("preview", help="look at links first: title, video or playlist, item count, chapters")
@@ -191,7 +191,7 @@ def build_parser():
     sw = ss.add_parser("watch", help="keep checking on schedule (leave this window open)"); add_common(sw)
     sub.add_parser("selftest", help="download a tiny public video, a 2-item playlist, audio, subtitle, SponsorBlock check and a Spotify track and report PASS/FAIL")
     sub.add_parser("health", help="check ffmpeg, yt-dlp, node, spotdl, aria2c, SponsorBlock and GPU encoders")
-    sub.add_parser("ytdlp-update", help="update yt-dlp to the latest release (pip installs only; frozen builds need a new Tuneget release)")
+    sub.add_parser("ytdlp-update", help="update yt-dlp to the latest release (pip installs only; frozen builds need a new Tuneget+ release)")
     mr = sub.add_parser("media-refresh", help="ask Jellyfin or Plex to rescan (env JELLYFIN_URL/JELLYFIN_TOKEN or PLEX_URL/PLEX_TOKEN)")
     mr.add_argument("kind", choices=["jellyfin", "plex"])
     u = sub.add_parser("ui", help="open the graphical interface in your browser")
@@ -310,7 +310,7 @@ def dispatch(a):
     apply_settings(a)
     if a.cmd == "selftest":
         from . import selftest
-        print(bold("Tuneget self test") + dim("  (real downloads of tiny public files, about 1 to 3 minutes)"))
+        print(bold("Tuneget+ self test") + dim("  (real downloads of tiny public files, about 1 to 3 minutes)"))
         def prog(n, st, m):
             if st != "running":
                 mark = green("PASS") if st == "PASS" else (yellow("SKIP") if st == "SKIP" else red("FAIL"))
@@ -322,7 +322,7 @@ def dispatch(a):
     if a.cmd == "health":
         d = core.diagnostics()
         def row(n, ok, extra=""): print(" %s %-8s %s" % (green("✓") if ok else red("✗"), n, dim(extra)))
-        row("yt-dlp", d["yt_dlp"], d["yt_dlp"] + ("  (latest %s — run: tuneget ytdlp-update)" % d["ytdlp_latest"] if d.get("ytdlp_update") else ""))
+        row("yt-dlp", d["yt_dlp"], d["yt_dlp"] + ("  (latest %s — run: tuneget+ ytdlp-update)" % d["ytdlp_latest"] if d.get("ytdlp_update") else ""))
         row("ffmpeg", d["ffmpeg"], "" if d["ffmpeg"] else "install it: needed for mp3, merging, chapters, subtitles")
         row("node", d["node"], "" if d["node"] else "optional, helps some YouTube links")
         row("aria2c", d["aria2c"], d.get("aria2c_version") or "faster downloads (sudo apt install aria2)")
@@ -346,7 +346,7 @@ def dispatch(a):
         if r.get("uploader"): print(dim(" by " + r["uploader"]))
         if r.get("client"): print(dim(" read via the %s player client" % r["client"]))
         if r["formats"]:
-            print(bold("\n Formats") + dim("   use: tuneget get URL --format-id ID"))
+            print(bold("\n Formats") + dim("   use: tuneget+ get URL --format-id ID"))
             for f in r["formats"]: print("   %s %s" % (cyan(f["id"].ljust(12)), f["label"]))
         if r["chapters"]:
             print(bold("\n Chapters"))
@@ -427,11 +427,11 @@ def cmd_subs(a):
     sb = core.Subscriptions(m)
     if a.sub_cmd == "add":
         r = sb.add(a.url, a.every * 60, "audio" if a.audio else "video", a.quality, a.format)
-        print(green("✓ ") + "following %s. New videos are downloaded when you run 'tuneget subs check' or keep 'tuneget subs watch' open." % bold(r["title"]))
+        print(green("✓ ") + "following %s. New videos are downloaded when you run 'tuneget+ subs check' or keep 'tuneget+ subs watch' open." % bold(r["title"]))
         return 0
     if a.sub_cmd == "list" or not a.sub_cmd:
         rows = sb.list()
-        if not rows: print(dim("You follow nothing yet. Try: tuneget subs add URL")); return 0
+        if not rows: print(dim("You follow nothing yet. Try: tuneget+ subs add URL")); return 0
         for r in rows:
             lc = datetime.datetime.fromtimestamp(r["last_check"]).strftime("%Y-%m-%d %H:%M") if r["last_check"] else "never"
             print(" %s %s  %s\n      %s" % (cyan(str(r["id"]).ljust(3)), bold(r["title"]), dim("every %d min · last check %s" % (r["interval"] // 60, lc)), dim(r["url"])))

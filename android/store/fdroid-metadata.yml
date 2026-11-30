@@ -6,20 +6,20 @@ Categories:
   - Multimedia
 License: GPL-3.0-only
 AuthorName: Mohamed Nasser
-WebSite: https://github.com/BN-Nasser/Tuneget
-SourceCode: https://github.com/BN-Nasser/Tuneget
-IssueTracker: https://github.com/BN-Nasser/Tuneget/issues
-Changelog: https://github.com/BN-Nasser/Tuneget/releases
+WebSite: https://github.com/BN-Nasser/TunegetPlus
+SourceCode: https://github.com/BN-Nasser/TunegetPlus
+IssueTracker: https://github.com/BN-Nasser/TunegetPlus/issues
+Changelog: https://github.com/BN-Nasser/TunegetPlus/releases
 AntiFeatures:
   - NonFreeNet  # downloads from YouTube/Spotify, non-free network services (same note NewPipe/Seal carry)
 
-AutoName: Tuneget
+AutoName: Tuneget+
 Summary: Download music and videos with a beautiful queue
 Description: |
     See fastlane full_description.txt (en-US). Keep in sync.
 
 RepoType: git
-Repo: https://github.com/BN-Nasser/Tuneget
+Repo: https://github.com/BN-Nasser/TunegetPlus
 
 Builds:
   - versionName: 1.0.0

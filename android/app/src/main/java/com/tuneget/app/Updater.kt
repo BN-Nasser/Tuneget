@@ -90,7 +90,7 @@ class Updater(private val app: Context) {
         Thread {
             try {
                 val dir = File(app.cacheDir, "updates").apply { mkdirs() }
-                val out = File(dir, "tuneget-$latest.apk")
+                val out = File(dir, "tuneget+-$latest.apk")
                 val c = URL(url).openConnection() as HttpURLConnection
                 c.connectTimeout = 15000
                 c.readTimeout = 30000

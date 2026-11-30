@@ -1,9 +1,9 @@
-<p align="center"><img src="assets/tuneget-icon-512.png" width="120" alt="Tuneget"></p>
-<h1 align="center">Tuneget</h1>
+<p align="center"><img src="assets/tuneget+-icon-512.png" width="120" alt="Tuneget+"></p>
+<h1 align="center">Tuneget+</h1>
 <p align="center"><b>YouTube and Spotify downloader with a premium app window and a full terminal.</b><br>
 Paste links, preview what will be fetched, queue playlists, done.</p>
 
-<p align="center"><img src="docs/tuneget-demo.gif" width="620" alt="Tuneget in use"></p>
+<p align="center"><img src="docs/tuneget+-demo.gif" width="620" alt="Tuneget+ in use"></p>
 <p align="center"><sub>Recording of the real UI running here, with simulated queue entries (no real downloads in this recording).</sub></p>
 
 ## What you get
@@ -25,7 +25,7 @@ Paste links, preview what will be fetched, queue playlists, done.</p>
 - **More formats:** `--container mp4/mkv/webm`, `--fps`, `--format-sort`, filename templates (`--name-template`), `--write-meta` (.info.json + description + thumbnail).
 - **Login:** `--video-password`, `--username` / `--password` for protected videos.
 - **Never a dead end:** network hiccups retry automatically; every error comes with a plain-language fix. Settings (cookies, SponsorBlock, downloader...) are saved between runs.
-- **Keep yt-dlp fresh:** `tuneget ytdlp-update` (pip installs) or the Health tab button; the self test now has 7 checks including SponsorBlock.
+- **Keep yt-dlp fresh:** `tuneget+ ytdlp-update` (pip installs) or the Health tab button; the self test now has 7 checks including SponsorBlock.
 
 ## Screenshots
 
@@ -45,15 +45,15 @@ Dark and light, from the real UI (queue entries are simulated so the queue has s
 
 ## Install
 
-Tuneget needs **ffmpeg** (for mp3, merging, subtitles, chapters). Python 3.9+ is needed for every route except the ready-made exe.
+Tuneget+ needs **ffmpeg** (for mp3, merging, subtitles, chapters). Python 3.9+ is needed for every route except the ready-made exe.
 
 ### A. Windows or Linux program (no Python)
-Open the [Releases page](https://github.com/BN-Nasser/Tuneget/releases/latest) and download `tuneget.exe` (Windows) or `tuneget` (Linux, then `chmod +x tuneget`). They are built by GitHub Actions on every release.
+Open the [Releases page](https://github.com/BN-Nasser/TunegetPlus/releases/latest) and download `tuneget+.exe` (Windows) or `tuneget+` (Linux, then `chmod +x tuneget+`). They are built by GitHub Actions on every release.
 
 ### B. One command with pip (needs Python)
 ```
-pip install "git+https://github.com/BN-Nasser/Tuneget.git"
-tuneget ui
+pip install "git+https://github.com/BN-Nasser/TunegetPlus.git"
+tuneget+ ui
 ```
 (pip needs git installed. The same install from the public repository was not yet tested by me on a clean machine; installing from a local copy of the folder was tested on Linux.)
 
@@ -61,7 +61,7 @@ tuneget ui
 Download the code as ZIP (Code, Download ZIP), unpack, then:
 - Windows: double-click `run.bat`
 - Linux/macOS: `./run.sh`
-- or `pip install .` then `tuneget ui`
+- or `pip install .` then `tuneget+ ui`
 
 ### Install ffmpeg
 Windows: `winget install ffmpeg` · macOS: `brew install ffmpeg` · Debian/Ubuntu: `sudo apt install ffmpeg`
@@ -69,29 +69,29 @@ Windows: `winget install ffmpeg` · macOS: `brew install ffmpeg` · Debian/Ubunt
 ## Check it works on your machine
 
 ```
-tuneget selftest
+tuneget+ selftest
 ```
 (or Health tab, Run self test). It downloads a tiny public video, a 2-item playlist (first seconds only), extracts an mp3, fetches a subtitle, checks chapter embedding with ffmpeg, checks the SponsorBlock API, and reads and downloads a Spotify track. Each line says PASS, FAIL or SKIP with the reason. If YouTube answers with a bot check, the report tells you to use cookies (see below).
 
 ## Terminal: every command
 
-Run `tuneget` with no arguments for a menu. Add `--help` to any command. On Windows use `tuneget.exe`.
+Run `tuneget+` with no arguments for a menu. Add `--help` to any command. On Windows use `tuneget+.exe`.
 
 | Command | What it does |
 |---|---|
-| `tuneget get URL [URL...]` | Download videos, playlists, Spotify links. Several at once. A bare 11-character YouTube id works too. With several links it shows the preview and asks first (`-y` skips). |
-| `tuneget preview URL [URL...]` | Title, video or playlist, item count, duration, chapters. Downloads nothing. |
-| `tuneget info URL [--json]` | Exact formats (id, resolution, fps, codec, size), chapters, subtitle languages. |
-| `tuneget search WORDS [-n 10]` | Search YouTube and print links. |
-| `tuneget import FILE` | Download every link in a text file (lines starting with `#` are ignored). Same options as `get`. |
-| `tuneget history [-n 30] [--clear]` | List downloaded items or clear the list. |
-| `tuneget subs add URL [--every MIN] [-a] [-q] [-f]` | Follow a channel or playlist. Existing videos count as seen. |
-| `tuneget subs list / remove ID / check [ID] / watch` | List, stop following, check now, or keep checking (leave the window open). |
-| `tuneget selftest` | Real checks on this computer with PASS/FAIL and reasons. |
-| `tuneget health` | Checks yt-dlp, ffmpeg, node, spotdl, NVENC, VAAPI. |
-| `tuneget ytdlp-update` | Update yt-dlp to the latest release (pip installs only) |
-| `tuneget media-refresh jellyfin\|plex` | Ask your media server to rescan (env `JELLYFIN_URL`+`JELLYFIN_TOKEN` or `PLEX_URL`+`PLEX_TOKEN`). |
-| `tuneget ui [--port 8765] [--no-open]` | Open the app window. |
+| `tuneget+ get URL [URL...]` | Download videos, playlists, Spotify links. Several at once. A bare 11-character YouTube id works too. With several links it shows the preview and asks first (`-y` skips). |
+| `tuneget+ preview URL [URL...]` | Title, video or playlist, item count, duration, chapters. Downloads nothing. |
+| `tuneget+ info URL [--json]` | Exact formats (id, resolution, fps, codec, size), chapters, subtitle languages. |
+| `tuneget+ search WORDS [-n 10]` | Search YouTube and print links. |
+| `tuneget+ import FILE` | Download every link in a text file (lines starting with `#` are ignored). Same options as `get`. |
+| `tuneget+ history [-n 30] [--clear]` | List downloaded items or clear the list. |
+| `tuneget+ subs add URL [--every MIN] [-a] [-q] [-f]` | Follow a channel or playlist. Existing videos count as seen. |
+| `tuneget+ subs list / remove ID / check [ID] / watch` | List, stop following, check now, or keep checking (leave the window open). |
+| `tuneget+ selftest` | Real checks on this computer with PASS/FAIL and reasons. |
+| `tuneget+ health` | Checks yt-dlp, ffmpeg, node, spotdl, NVENC, VAAPI. |
+| `tuneget+ ytdlp-update` | Update yt-dlp to the latest release (pip installs only) |
+| `tuneget+ media-refresh jellyfin\|plex` | Ask your media server to rescan (env `JELLYFIN_URL`+`JELLYFIN_TOKEN` or `PLEX_URL`+`PLEX_TOKEN`). |
+| `tuneget+ ui [--port 8765] [--no-open]` | Open the app window. |
 
 Options for `get` and `import`:
 
@@ -99,7 +99,7 @@ Options for `get` and `import`:
 |---|---|
 | `-a`, `-f mp3/m4a/opus/best`, `-b 128/192/256/320` | Audio only, audio format, mp3 bitrate |
 | `-q best/2160/1440/1080/720/480/360/240` | Video quality |
-| `--format-id ID` | Exact format from `tuneget info` (get only) |
+| `--format-id ID` | Exact format from `tuneget+ info` (get only) |
 | `-o FOLDER`, `-j N` | Output folder, parallel downloads |
 | `--subs en,ar` | Embed subtitles |
 | `--split-chapters` | One file per chapter |
@@ -128,10 +128,10 @@ Options for `get` and `import`:
 | `-y` | Skip the preview question (get only) |
 
 ```
-tuneget get "https://youtube.com/playlist?list=..." "https://open.spotify.com/playlist/..." -a -f mp3 -b 320 -o ~/Music
-tuneget get LINK1 LINK2 -q 1080 --subs en --limit 2000
-tuneget preview LINK1 LINK2
-tuneget get LINK --cookies-from-browser chrome
+tuneget+ get "https://youtube.com/playlist?list=..." "https://open.spotify.com/playlist/..." -a -f mp3 -b 320 -o ~/Music
+tuneget+ get LINK1 LINK2 -q 1080 --subs en --limit 2000
+tuneget+ preview LINK1 LINK2
+tuneget+ get LINK --cookies-from-browser chrome
 ```
 Live progress shows one line per item (bar, percent, speed, elapsed, time left) plus an overall bar. Ctrl+C cancels what is left.
 
@@ -146,13 +146,13 @@ Servers, VPNs and some home networks get this check. Use `--cookies-from-browser
 | App window: link rows, per-link preview, collapsible playlists, tabs, dark/light, Ctrl+Enter, .txt drop | Tested on Linux in headless Chrome (1.0.4) |
 | Chapter embedding | Tested with ffmpeg on a generated video |
 | `pip install` of this folder (local copy) | Tested on Linux (1.0.4) |
-| 1.0.5 changes (Android player client first, SponsorBlock, aria2c, playlist filters, sections, yt-dlp update, saved settings) | Verified by code review + syntax check in the VM only. The live `tuneget selftest` and real downloads were NOT run there: running cloned code tripped an execution-risk check. Please run `tuneget selftest` on your own machine — it now reports which player client worked. |
+| 1.0.5 changes (Android player client first, SponsorBlock, aria2c, playlist filters, sections, yt-dlp update, saved settings) | Verified by code review + syntax check in the VM only. The live `tuneget+ selftest` and real downloads were NOT run there: running cloned code tripped an execution-risk check. Please run `tuneget+ selftest` on your own machine — it now reports which player client worked. |
 | Windows exe | Built by GitHub Actions and `--version` runs there. Nothing else tested on Windows |
 | Spotify download, `--split-chapters` on a real video, cookies from a real browser, GPU encoders, Jellyfin/Plex | Not tested end to end (the test server is blocked by YouTube's bot check, no GPU, no media server) |
 | Embedded icon in the exe | See release notes |
 
 ## Personal use
-Tuneget is a personal project shared as is, without promise or warranty and without support.
+Tuneget+ is a personal project shared as is, without promise or warranty and without support.
 
 ## Limits
 - Public Spotify playlists only. Spotify audio is protected, so songs are matched and downloaded from YouTube.

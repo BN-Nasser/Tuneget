@@ -36,13 +36,13 @@ _PERSISTENT_SETTINGS = ("cookies_file", "cookies_browser", "ratelimit", "embed",
 
 
 def default_dir():
-    d = os.path.join(os.path.expanduser("~"), "Downloads", "Tuneget")
+    d = os.path.join(os.path.expanduser("~"), "Downloads", "Tuneget+")
     os.makedirs(d, exist_ok=True)
     return d
 
 
 class _Quiet:
-    """Keep yt-dlp's own console noise out of the terminal; errors are reported by Tuneget."""
+    """Keep yt-dlp's own console noise out of the terminal; errors are reported by Tuneget+."""
     def debug(self, m): pass
     def info(self, m): pass
     def warning(self, m): pass
@@ -91,7 +91,7 @@ def explain_error(e):
     if "sponsorblock" in low:
         return m + " | FIX: the SponsorBlock service did not answer. Check your connection, or use --sponsorblock off."
     if _is_transient(e):
-        return m + " | FIX: a network hiccup. Tuneget already retried; try again in a minute."
+        return m + " | FIX: a network hiccup. Tuneget+ already retried; try again in a minute."
     if "urlopen" in low or "resolve" in low or "network" in low:
         return m + " | FIX: no internet connection, or a firewall is blocking YouTube."
     if "permission" in low or "denied" in low:
@@ -307,7 +307,7 @@ def sponsorblock_check(video_id):
     url = "%s/api/skipSegments/%s?videoID=%s&categories=%s" % (
         SB_API, h[:4], video_id, ",".join(SB_DEFAULT_CATS))
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Tuneget/" + __version__})
+        req = urllib.request.Request(url, headers={"User-Agent": "Tuneget+/" + __version__})
         with urllib.request.urlopen(req, timeout=5) as f:
             segs = json.loads(f.read().decode() or "[]")
         return {"reachable": True, "segments": len(segs)}
@@ -329,17 +329,17 @@ def ytdlp_latest():
     """Latest yt-dlp release on PyPI (best effort, None when offline)."""
     import urllib.request
     with urllib.request.urlopen(
-            urllib.request.Request("https://pypi.org/pypi/yt-dlp/json", headers={"User-Agent": "Tuneget/" + __version__}),
+            urllib.request.Request("https://pypi.org/pypi/yt-dlp/json", headers={"User-Agent": "Tuneget+/" + __version__}),
             timeout=5) as f:
         return json.loads(f.read().decode())["info"]["version"]
 
 
 def update_ytdlp():
-    """Upgrade the yt-dlp library with pip (pip installs only). Frozen builds must use a new Tuneget release."""
+    """Upgrade the yt-dlp library with pip (pip installs only). Frozen builds must use a new Tuneget+ release."""
     import sys
     if getattr(sys, "frozen", False) or getattr(sys, "_MEIPASS", None):
         return {"ok": False, "reason": "bundled",
-                "message": "yt-dlp is bundled inside this build. Install a new Tuneget release to get a newer yt-dlp."}
+                "message": "yt-dlp is bundled inside this build. Install a new Tuneget+ release to get a newer yt-dlp."}
     try:
         import importlib.metadata as md
         cur = md.version("yt-dlp")
@@ -355,7 +355,7 @@ def update_ytdlp():
             new = cur
         if r.returncode == 0:
             return {"ok": True, "from": cur, "to": new,
-                    "message": "yt-dlp updated %s -> %s. Restart Tuneget to use it." % (cur, new)}
+                    "message": "yt-dlp updated %s -> %s. Restart Tuneget+ to use it." % (cur, new)}
         tail = (r.stderr or r.stdout or "pip failed").strip().splitlines()[-1][:200]
         return {"ok": False, "reason": "pip", "message": "pip failed: " + tail}
     except Exception as e:

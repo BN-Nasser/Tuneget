@@ -1,9 +1,9 @@
-Tuneget is a music and video downloader built around a queue. Paste a link, preview it, and let the queue do the work. Everything runs on your phone: no accounts, no ads, no tracking.
+Tuneget+ is a music and video downloader built around a queue. Paste a link, preview it, and let the queue do the work. Everything runs on your phone: no accounts, no ads, no tracking.
 
 WHAT IT DOES
 * Paste YouTube video or playlist links: several playlists at once, preview titles, thumbnails, durations and chapters before you download
 * Pick video quality up to the best available, or extract audio as MP3, M4A, OPUS or FLAC with bitrate control
-* Spotify playlist, album and track links: Tuneget reads the track list, finds each song and tags it with title, artist and cover art
+* Spotify playlist, album and track links: Tuneget+ reads the track list, finds each song and tags it with title, artist and cover art
 * Search YouTube without leaving the app
 * Import a plain text list of links
 * Full queue control: pause, resume, cancel, retry, reorder, and per-item progress with speed and time left
@@ -15,7 +15,7 @@ WHAT IT DOES
 * Updates itself: the app checks for new versions and installs them in place
 
 PRIVATE BY DESIGN
-Files save to Download/Tuneget. No sign-in, no servers of ours, nothing leaves your phone except the downloads you ask for.
+Files save to Download/Tuneget+. No sign-in, no servers of ours, nothing leaves your phone except the downloads you ask for.
 
 NOTE
-Tuneget downloads freely available content. Respect the rights of creators and the terms of the services you use.
+Tuneget+ downloads freely available content. Respect the rights of creators and the terms of the services you use.

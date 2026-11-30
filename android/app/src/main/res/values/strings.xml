@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Tuneget</string>
+    <string name="app_name">Tuneget+</string>
     <string name="channel_downloads">Downloads</string>
     <string name="channel_done">Finished downloads</string>
 </resources>

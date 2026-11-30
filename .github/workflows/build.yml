@@ -15,26 +15,26 @@ jobs:
       - run: pip install -r requirements.txt pyinstaller
       - run: python build_exe.py
       - name: Smoke test (starts the built app, checks version)
-        run: ./dist/tuneget --version
+        run: ./dist/tuneget+ --version
         shell: bash
         if: runner.os == 'Linux'
       - name: Smoke test (Windows)
-        run: .\dist\tuneget.exe --version
+        run: .\dist\tuneget+.exe --version
         shell: pwsh
         if: runner.os == 'Windows'
       - name: Health command runs from the built binary (Linux)
-        run: ./dist/tuneget health || true
+        run: ./dist/tuneget+ health || true
         shell: bash
         if: runner.os == 'Linux'
       - name: Health command runs from the built binary (Windows)
-        run: .\dist\tuneget.exe health; exit 0
+        run: .\dist\tuneget+.exe health; exit 0
         shell: pwsh
         if: runner.os == 'Windows'
       - name: Self test from the built binary (Linux, informational)
         # Exercises the player-client chain and SponsorBlock check on a real
         # runner. May fail when YouTube bot-checks the runner, so it never
         # fails the build — read the log instead.
-        run: ./dist/tuneget selftest || true
+        run: ./dist/tuneget+ selftest || true
         shell: bash
         continue-on-error: true
         if: runner.os == 'Linux'
@@ -43,9 +43,9 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           pip install pefile
-          python -c "import pefile,sys; pe=pefile.PE('dist/tuneget.exe'); ids=[e.id for e in pe.DIRECTORY_ENTRY_RESOURCE.entries]; print('resource types:', ids); sys.exit(0 if 14 in ids and 3 in ids else 1)"
+          python -c "import pefile,sys; pe=pefile.PE('dist/tuneget+.exe'); ids=[e.id for e in pe.DIRECTORY_ENTRY_RESOURCE.entries]; print('resource types:', ids); sys.exit(0 if 14 in ids and 3 in ids else 1)"
       - uses: actions/upload-artifact@v4
-        with: { name: "tuneget-${{ matrix.os }}", path: dist/* }
+        with: { name: "tuneget+-${{ matrix.os }}", path: dist/* }
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         maven { url 'https://jitpack.io' }
     }
 }
-rootProject.name = "Tuneget"
+rootProject.name = "TunegetPlus"
 include ':app'

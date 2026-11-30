@@ -112,7 +112,7 @@ class Engine(private val app: App, workers: Int = 3) {
                 "ffmpeg" in low -> m + " | FIX: ffmpeg is missing or failed. Reinstall the app."
                 "sponsorblock" in low ->
                     m + " | FIX: the SponsorBlock service did not answer. Check your connection, or set SponsorBlock to off."
-                isTransient(m) -> m + " | FIX: a network hiccup. Tuneget already retried; try again in a minute."
+                isTransient(m) -> m + " | FIX: a network hiccup. Tuneget+ already retried; try again in a minute."
                 "urlopen" in low || "resolve" in low || "network" in low ->
                     m + " | FIX: no internet connection, or a firewall is blocking YouTube."
                 "permission" in low || "denied" in low ->
@@ -271,7 +271,7 @@ class Engine(private val app: App, workers: Int = 3) {
     }
 
     fun defaultOutdir(): String {
-        val d = File(app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Tuneget")
+        val d = File(app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Tuneget+")
         d.mkdirs()
         return d.absolutePath
     }
@@ -781,13 +781,13 @@ class Engine(private val app: App, workers: Int = 3) {
         }
     }
 
-    /** Export finished file to Downloads/Tuneget and record history. */
+    /** Export finished file to Downloads/Tuneget+ and record history. */
     private fun finishJob(j: Job) {
         val histUrl = if (j.url == "spotdl") "spotify:${j.title}" else j.url
         var exported = false
         val f = File(j.file)
         if (f.exists()) {
-            val rel = File(j.outdir).name.takeIf { File(j.outdir).name != "Tuneget" }
+            val rel = File(j.outdir).name.takeIf { File(j.outdir).name != "Tuneget+" }
             MediaStoreExport.export(app, f, rel)?.let { publicPath ->
                 exported = true
                 j.exportedPath = publicPath
@@ -899,7 +899,7 @@ class Engine(private val app: App, workers: Int = 3) {
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 5000
             c.readTimeout = 5000
-            c.setRequestProperty("User-Agent", "Tuneget/${App.VERSION}")
+            c.setRequestProperty("User-Agent", "Tuneget+/${App.VERSION}")
             val code = c.responseCode
             val body = (if (code in 200..299) c.inputStream else c.errorStream)
                 ?.bufferedReader()?.readText() ?: ""
@@ -946,7 +946,7 @@ class Engine(private val app: App, workers: Int = 3) {
                 val after = ytdlpVersion()
                 ytdlpState = JSONObject().apply {
                     put("state", "done")
-                    put("message", "yt-dlp updated $before -> $after. Restart Tuneget to use it.")
+                    put("message", "yt-dlp updated $before -> $after. Restart Tuneget+ to use it.")
                     put("from", before); put("to", after)
                 }
             } catch (e: Exception) {

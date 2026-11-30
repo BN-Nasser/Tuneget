@@ -74,7 +74,7 @@ class DownloadService : Service() {
         )
         return NotificationCompat.Builder(this, "downloads")
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("Tuneget")
+            .setContentTitle("Tuneget+")
             .setContentText(if (active > 0) "$active download(s) running · $pct%" else "Working…")
             .setProgress(100, pct, active == 0)
             .setOngoing(true)

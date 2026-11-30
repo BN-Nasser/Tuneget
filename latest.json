@@ -2,8 +2,8 @@
   "version": "1.0.5",
   "released": "2026-11-30",
   "notes": "Client chain (android first) fixes bot-checks, SponsorBlock, aria2c, auto-retry, plain-language errors, playlist filters, yt-dlp self-update, Android 1.0.5 app.",
-  "windows_url": "https://github.com/BN-Nasser/Tuneget/releases/latest/download/tuneget.exe",
-  "linux_url": "https://github.com/BN-Nasser/Tuneget/releases/latest/download/tuneget",
-  "android_url": "https://github.com/BN-Nasser/Tuneget/releases/download/v1.0.0/app-release.apk",
+  "windows_url": "https://github.com/BN-Nasser/TunegetPlus/releases/latest/download/tuneget+.exe",
+  "linux_url": "https://github.com/BN-Nasser/TunegetPlus/releases/latest/download/tuneget+",
+  "android_url": "https://github.com/BN-Nasser/TunegetPlus/releases/download/v1.0.0/app-release.apk",
   "android_version": "1.0.0"
 }

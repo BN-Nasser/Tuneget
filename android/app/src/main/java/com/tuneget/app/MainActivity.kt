@@ -110,7 +110,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(220, 220)
         }
         val title = TextView(this).apply {
-            text = "Tuneget"
+            text = "Tuneget+"
             textSize = 26f
             setTextColor(Color.parseColor("#EEF1FA"))
             gravity = Gravity.CENTER

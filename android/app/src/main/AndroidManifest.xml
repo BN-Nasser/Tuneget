@@ -17,7 +17,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="true"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Tuneget"
+        android:theme="@style/Theme.TunegetPlus"
         tools:targetApi="34">
 
         <activity

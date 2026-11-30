@@ -5,7 +5,7 @@ description = "Download YouTube videos/playlists and Spotify playlists, with a w
 requires-python = ">=3.9"
 dependencies = ["yt-dlp>=2025.1.1", "spotdl>=4.2.0"]
 [project.scripts]
-tuneget = "tuneget.cli:main"
+"tuneget+" = "tuneget.cli:main"
 [tool.setuptools]
 packages = ["tuneget"]
 [tool.setuptools.package-data]

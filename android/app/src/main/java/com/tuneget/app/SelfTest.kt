@@ -10,7 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Health-tab self test: 7 real checks mirroring the desktop `tuneget selftest`
+ * Health-tab self test: 7 real checks mirroring the desktop `tuneget+ selftest`
  * (engine, ffmpeg, network, video read, audio extract, spotify resolve, sponsorblock).
  * Video steps run over the player-client chain (android first, then default) and
  * report which client worked.

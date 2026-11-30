@@ -54,7 +54,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
                 if (!tokenOk && !hasSession(session)) return err(Response.Status.FORBIDDEN, "forbidden")
                 var html = String(app.assets.open("www/index.html").readBytes(), Charsets.UTF_8)
                     .replace("__APP__", App.APP_NAME)
-                    .replace("spotdl reads the track list", "Tuneget reads the track list")
+                    .replace("spotdl reads the track list", "Tuneget+ reads the track list")
                     .replace("</head>", "<link rel=\"stylesheet\" href=\"/android.css\"></head>")
                 val r = newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html)
                 r.addHeader("Set-Cookie", "TUNEGET_SESSION=${app.sessionToken}; Path=/; SameSite=Strict")
