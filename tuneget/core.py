@@ -51,12 +51,15 @@ SETTINGS = {"cookies_file": None, "cookies_browser": None, "ratelimit": None, "e
             "write_meta": False, "load_aware": True,
             "proxy": None, "po_token": None, "player_clients": None, "impersonate": False,
             "ip_version": "auto", "source_address": None, "sleep_requests": 0,
-            "download_archive": False, "live_from_start": False}
+            "download_archive": False, "live_from_start": False,
+            "geo_bypass_country": None, "user_agent": None, "referer": None, "headers": None,
+            "templates": {}}
 _PERSISTENT_SETTINGS = ("cookies_file", "cookies_browser", "ratelimit", "embed", "chapters",
                         "skip_known", "sponsorblock", "sb_cats", "downloader", "concurrent_fragments",
                         "container", "format_sort", "sleep_interval", "name_template", "write_meta",
                         "load_aware", "proxy", "po_token", "player_clients", "impersonate",
-                        "ip_version", "source_address", "sleep_requests", "download_archive", "live_from_start")
+                        "ip_version", "source_address", "sleep_requests", "download_archive", "live_from_start", "geo_bypass_country", "user_agent", "referer",
+                        "headers", "templates")
 
 
 def default_dir():
@@ -183,6 +186,17 @@ def _base_opts(client=None):
         o["source_address"] = "::"
     if SETTINGS.get("sleep_requests"):
         o["sleep_interval_requests"] = float(SETTINGS["sleep_requests"])
+    if SETTINGS.get("geo_bypass_country"):
+        o["geo_bypass_country"] = str(SETTINGS["geo_bypass_country"]).strip().upper()[:2]
+    hdrs = {}
+    if isinstance(SETTINGS.get("headers"), dict):
+        hdrs.update({str(k): str(v) for k, v in SETTINGS["headers"].items()})
+    if SETTINGS.get("user_agent"):
+        hdrs["User-Agent"] = str(SETTINGS["user_agent"])
+    if SETTINGS.get("referer"):
+        hdrs["Referer"] = str(SETTINGS["referer"])
+    if hdrs:
+        o["http_headers"] = hdrs
     if SETTINGS.get("download_archive"):
         from .store import data_dir
         o["download_archive"] = os.path.join(data_dir(), "archive.txt")   # yt-dlp skips ids listed here
@@ -385,7 +399,26 @@ def match_entry(entry, opts):
     tf = (opts.get("title_filter") or "").strip().lower()
     if tf and tf not in (entry.get("title") or "").lower():
         return False
+    ud = _ymd(entry.get("upload_date"))
+    if ud:   # flat playlist entries often have no date: unknown passes
+        da, db = _ymd(opts.get("date_after")), _ymd(opts.get("date_before"))
+        if da and ud < da:
+            return False
+        if db and ud > db:
+            return False
     return True
+
+
+def _ymd(v):
+    """'2026-11-30' / '20261130' -> '20261130' (sortable), else None."""
+    d = "".join(ch for ch in str(v or "") if ch.isdigit())
+    return d if len(d) == 8 else None
+
+
+def resolve_template(name):
+    """Saved command template (a dict of yt-dlp options) by name, or None."""
+    t = (SETTINGS.get("templates") or {}).get(name)
+    return dict(t) if isinstance(t, dict) else None
 
 
 def resolve_workers(spec):
@@ -637,6 +670,15 @@ class Manager:
         concurrent_fragments, write_meta, name_template"""
         outdir = outdir or default_dir()
         os.makedirs(outdir, exist_ok=True)
+        opts = dict(opts)
+        if opts.get("template"):
+            tpl = resolve_template(opts["template"])
+            if tpl is None:
+                return {"added": [], "skipped": [], "filtered": 0,
+                        "errors": [{"url": "", "error": "No saved template named %r. | FIX: save it first (Advanced > Templates)." % opts["template"]}]}
+            merged = dict(tpl)
+            merged.update(opts.get("extra_args") or {})   # what you typed now wins over the template
+            opts["extra_args"] = merged
         added, errors, skipped, filtered = [], [], [], 0
         for url in [u.strip() for u in urls if u.strip()]:
             try:
@@ -671,13 +713,18 @@ class Manager:
             name = info.get("title") or "Playlist"
             sub = os.path.join(outdir, clean(name))
             out, filtered = [], 0
+            cap = int(opts.get("max_downloads") or 0)
             for i, e in enumerate([e for e in info["entries"] if e], 1):
-                if not match_entry(e, opts):
-                    filtered += 1
-                    continue
                 u = e.get("url") or e.get("webpage_url") or ""
                 if not u.startswith("http"):
                     u = "https://www.youtube.com/watch?v=" + e["id"]
+                if opts.get("break_on_existing") and self.store.in_history(u):
+                    break   # newest-first playlists: stop at the first one you already have
+                if not match_entry(e, opts):
+                    filtered += 1
+                    continue
+                if cap and len(out) >= cap:
+                    break
                 out.append(Job(u, f'{i:02d}. {e.get("title") or e["id"]}', mode, quality, afmt, bitrate, sub,
                                group="Playlist: " + name, opts=opts))
             if not out:

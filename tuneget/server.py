@@ -106,7 +106,8 @@ class H(BaseHTTPRequestHandler):
                                      "playlist_items", "min_duration", "max_duration", "title_filter",
                                      "sections", "video_password", "username", "password", "extra_args",
                                      "fps", "format_sort", "container", "sponsorblock", "sb_cats",
-                                     "downloader", "concurrent_fragments", "write_meta", "name_template")
+                                     "downloader", "concurrent_fragments", "write_meta", "name_template",
+                                     "date_after", "date_before", "max_downloads", "break_on_existing", "template")
                     if d.get(k) is not None and d.get(k) != ""}
             return S(200, MGR.add(d.get("urls") or [], d.get("mode", "video"), d.get("quality", "best"), d.get("afmt", "mp3"),
                                   str(d.get("bitrate", "192")), d.get("outdir") or None, **opts))
@@ -199,10 +200,14 @@ class H(BaseHTTPRequestHandler):
             for k in core._PERSISTENT_SETTINGS:
                 if k in d:
                     v = d[k]
-                    if v == "" and k in ("cookies_file", "cookies_browser", "format_sort", "name_template", "proxy", "po_token", "player_clients", "source_address"):
+                    if v == "" and k in ("cookies_file", "cookies_browser", "format_sort", "name_template", "proxy", "po_token", "player_clients", "source_address", "geo_bypass_country", "user_agent", "referer"):
                         v = None
                     if v == "" and k == "ratelimit":
                         v = None
+                    if k == "templates":
+                        v = {str(n): a for n, a in (v or {}).items() if isinstance(a, dict) and str(n).strip()} if isinstance(v, dict) else {}
+                    if k == "headers":
+                        v = {str(a): str(b) for a, b in v.items()} if isinstance(v, dict) and v else None
                     core.SETTINGS[k] = v
             core.save_settings(MGR.store)
             return S(200, {k: core.SETTINGS.get(k) for k in core._PERSISTENT_SETTINGS})
