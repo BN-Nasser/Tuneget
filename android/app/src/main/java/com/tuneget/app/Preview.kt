@@ -53,7 +53,7 @@ object Preview {
                 put("chapters", JSONArray())
             }
         }
-        val info = engine.dumpJson(url, flat = true)
+        val (info, client) = engine.dumpJsonWithClient(url, flat = true)
         val entries = info.optJSONArray("entries")
         if (info.optString("_type") == "playlist" || entries != null) {
             val es = entries ?: JSONArray()
@@ -78,6 +78,7 @@ object Preview {
                 put("thumbnail", firstThumb)
                 put("items", items)
                 put("chapters", JSONArray())
+                put("client", client)
             }
         }
         // single video: full analyze for chapters
@@ -91,6 +92,7 @@ object Preview {
             put("thumbnail", a.optString("thumbnail"))
             put("chapters", a.optJSONArray("chapters") ?: JSONArray())
             put("items", JSONArray())
+            put("client", a.optString("client"))
         }
     }
 }
@@ -115,7 +117,7 @@ object Analyze {
                 put("entries", items); put("chapters", JSONArray()); put("subtitles", JSONArray())
             }
         }
-        val flat = engine.dumpJson(url, flat = true)
+        val (flat, flatClient) = engine.dumpJsonWithClient(url, flat = true)
         val entries = flat.optJSONArray("entries")
         if (flat.optString("_type") == "playlist" || entries != null) {
             val es = entries ?: JSONArray()
@@ -133,9 +135,10 @@ object Analyze {
                 put("title", flat.optString("title").ifEmpty { "Playlist" })
                 put("count", es.length()); put("formats", JSONArray())
                 put("entries", items); put("chapters", JSONArray()); put("subtitles", JSONArray())
+                put("client", flatClient)
             }
         }
-        val info = engine.dumpJson(url, flat = false)
+        val (info, infoClient) = engine.dumpJsonWithClient(url, flat = false)
         val fmts = JSONArray()
         val fs = info.optJSONArray("formats") ?: JSONArray()
         val list = ArrayList<JSONObject>()
@@ -193,6 +196,7 @@ object Analyze {
             put("entries", JSONArray())
             put("chapters", chapters)
             put("subtitles", JSONArray(subsKeys.take(60)))
+            put("client", infoClient)
         }
     }
 }

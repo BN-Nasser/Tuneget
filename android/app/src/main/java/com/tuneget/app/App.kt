@@ -16,7 +16,7 @@ class App : Application() {
 
     companion object {
         const val APP_NAME = "Tuneget"
-        const val VERSION = "1.0.0"
+        const val VERSION = "1.0.5"
         const val UPDATE_URL =
             "https://raw.githubusercontent.com/BN-Nasser/Tuneget/main/latest.json"
         lateinit var instance: App
@@ -101,6 +101,13 @@ class App : Application() {
             NotificationChannel(
                 "finished",
                 getString(R.string.channel_done),
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                "updates",
+                "Updates",
                 NotificationManager.IMPORTANCE_DEFAULT
             )
         )

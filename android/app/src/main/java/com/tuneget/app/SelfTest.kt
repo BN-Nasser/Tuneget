@@ -10,8 +10,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Health-tab self test: 6 real checks mirroring the desktop `tuneget selftest`
- * (engine, ffmpeg, network, video read, audio extract, spotify resolve).
+ * Health-tab self test: 7 real checks mirroring the desktop `tuneget selftest`
+ * (engine, ffmpeg, network, video read, audio extract, spotify resolve, sponsorblock).
+ * Video steps run over the player-client chain (android first, then default) and
+ * report which client worked.
  */
 class SelfTest(private val app: Context) {
 
@@ -74,36 +76,56 @@ class SelfTest(private val app: Context) {
                 add("Network", if (net) "PASS" else "FAIL",
                     if (net) "youtube.com reachable" else "cannot reach youtube.com")
 
-                // 4. read a tiny public video
+                // 4. read a tiny public video (player-client chain: android first)
                 current = "Read a video"
                 val testUrl = "https://www.youtube.com/watch?v=BaW_jenozKc"
                 var title = ""
+                var readClient = ""
                 val readOk = try {
-                    val r = YoutubeDLRequest(testUrl)
-                    r.addOption("--dump-single-json")
-                    r.addOption("--skip-download")
-                    r.addOption("--no-warnings")
-                    val info = JSONObject(YoutubeDL.getInstance().execute(r).out)
+                    val (info, client) = (app as? App)?.engine?.dumpJsonWithClient(testUrl, flat = false)
+                        ?: run {
+                            val r = YoutubeDLRequest(testUrl)
+                            r.addOption("--dump-single-json")
+                            r.addOption("--skip-download")
+                            r.addOption("--no-warnings")
+                            JSONObject(YoutubeDL.getInstance().execute(r).out) to "default"
+                        }
                     title = info.optString("title")
+                    readClient = client
                     title.isNotEmpty()
                 } catch (e: Exception) {
-                    add("Read a video", "FAIL", msg(e))
+                    add("Read a video", "FAIL", Engine.explainError(e))
                     false
                 }
-                if (readOk) add("Read a video", "PASS", "\"$title\"")
+                if (readOk) add("Read a video", "PASS", "\"$title\" (via $readClient)")
 
-                // 5. download it as mp3
+                // 5. download it as mp3 (player-client chain: android first)
                 current = "Download + mp3 extract"
                 if (readOk && ff != null) {
                     try {
-                        val r = YoutubeDLRequest(testUrl)
-                        r.addOption("-o", File(dir, "selftest.%(ext)s").absolutePath)
-                        r.addOption("-f", "bestaudio/best")
-                        r.addOption("-x")
-                        r.addOption("--audio-format", "mp3")
-                        r.addOption("--ffmpeg-location", ff)
-                        r.addOption("--no-warnings")
-                        YoutubeDL.getInstance().execute(r)
+                        var done = false
+                        var lastErr: Exception? = null
+                        for (client in Engine.CLIENT_CHAIN) {
+                            try {
+                                val r = YoutubeDLRequest(testUrl)
+                                r.addOption("-o", File(dir, "selftest.%(ext)s").absolutePath)
+                                r.addOption("-f", "bestaudio/best")
+                                r.addOption("-x")
+                                r.addOption("--audio-format", "mp3")
+                                r.addOption("--ffmpeg-location", ff)
+                                r.addOption("--no-warnings")
+                                if (client != null) r.addOption(
+                                    "--extractor-args", "youtube:player_client=$client"
+                                )
+                                YoutubeDL.getInstance().execute(r)
+                                done = true
+                                break
+                            } catch (e: Exception) {
+                                if (lastErr != null) throw e
+                                lastErr = e
+                            }
+                        }
+                        if (!done) throw lastErr!!
                         val out = File(dir, "selftest.mp3")
                         if (out.exists() && out.length() > 10_000) {
                             add("Download + mp3 extract", "PASS", Engine.sizeLabel(out.length()))
@@ -111,7 +133,7 @@ class SelfTest(private val app: Context) {
                             add("Download + mp3 extract", "FAIL", "output file missing or too small")
                         }
                     } catch (e: Exception) {
-                        add("Download + mp3 extract", "FAIL", msg(e))
+                        add("Download + mp3 extract", "FAIL", Engine.explainError(e))
                     }
                 } else {
                     add("Download + mp3 extract", "SKIP", "needs the video read and ffmpeg to pass first")
@@ -125,7 +147,21 @@ class SelfTest(private val app: Context) {
                     add("Spotify resolve", if (n > 0) "PASS" else "FAIL",
                         if (n > 0) "read \"${info.getString("name")}\" ($n track)" else "no tracks read")
                 } catch (e: Exception) {
-                    add("Spotify resolve", "FAIL", msg(e))
+                    add("Spotify resolve", "FAIL", Engine.explainError(e))
+                }
+
+                // 7. SponsorBlock service
+                current = "SponsorBlock"
+                try {
+                    val engine = (app as? App)?.engine
+                    val sb = engine?.sponsorblockCheck("BaW_jenozKc")
+                    if (sb != null && sb.optBoolean("reachable")) {
+                        add("SponsorBlock", "PASS", "${sb.optInt("segments")} segment(s) on the test video")
+                    } else {
+                        add("SponsorBlock", "FAIL", sb?.optString("error") ?: "SponsorBlock unreachable")
+                    }
+                } catch (e: Exception) {
+                    add("SponsorBlock", "FAIL", Engine.explainError(e))
                 }
             } finally {
                 dir.deleteRecursively()
@@ -135,6 +171,5 @@ class SelfTest(private val app: Context) {
         }.start()
     }
 
-    private fun msg(e: Exception): String =
-        ((e.message ?: e.toString()).replace("ERROR: ", "")).take(250)
+    private fun msg(e: Exception): String = Engine.explainError(e)
 }

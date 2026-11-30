@@ -26,4 +26,23 @@ object Notifications {
         } catch (_: Exception) {
         }
     }
+
+    /** A new Tuneget version is available — the app found it by itself, no tap needed to check. */
+    fun updateAvailable(app: Context, version: String, notes: String) {
+        try {
+            val tap = PendingIntent.getActivity(
+                app, 0, Intent(app, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = NotificationCompat.Builder(app, "updates")
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle("Tuneget $version is available")
+                .setContentText(if (notes.isNotBlank()) notes.take(120) else "Tap to download the update.")
+                .setContentIntent(tap)
+                .setAutoCancel(true)
+                .build()
+            app.getSystemService(NotificationManager::class.java).notify(9001, n)
+        } catch (_: Exception) {
+        }
+    }
 }

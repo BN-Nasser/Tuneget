@@ -81,12 +81,27 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
                 put("bitrates", JSONArray(Engine.AUDIO_BITRATES))
                 put("platform", "android")
                 put("update", app.updater.statusJson())
+                // 1.0.5 desktop parity (the shared index.html reads these)
+                put("sponsorblock_modes", JSONArray(Engine.SPONSORBLOCK_MODES))
+                put("sb_cats", JSONArray(Engine.SB_ALL_CATS))
+                put("sb_default_cats", JSONArray(Engine.SB_DEFAULT_CATS))
+                put("downloaders", JSONArray(Engine.DOWNLOADERS))
+                put("containers", JSONArray(Engine.CONTAINERS))
+                put("name_templates", JSONObject(Engine.NAME_TEMPLATES))
+                put("aria2c", false)
+                put("aria2c_version", "")
+                put("sponsorblock_ok", JSONObject.NULL)
+                put("player_clients", JSONArray(listOf("android", "default (web family)")))
+                put("ytdlp_latest", JSONObject.NULL)
+                put("ytdlp_update", false)
+                put("settings", engine.settingsJson())
             })
             "/api/history" -> json(JSONObject().put("items", JSONArray(engine.store.history())))
             "/api/diagnostics" -> json(diagnostics())
             "/api/subs" -> json(JSONObject().put("items", JSONArray(engine.subscriptions.list())))
             "/api/selftest" -> json(selftest.status())
             "/api/update/check" -> json(app.updater.check())
+            "/api/ytdlp/status" -> json(engine.ytdlpState)
             else -> err(Response.Status.NOT_FOUND, "not found")
         }
     }
@@ -109,7 +124,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
                 val urls = d.optJSONArray("urls")?.let { a -> (0 until a.length()).map { a.getString(it) } }
                     ?: emptyList()
                 val opts = JSONObject()
-                for (k in listOf("format_id", "subs", "split_chapters", "ratelimit_kbps", "run_at", "force")) {
+                for (k in OPT_KEYS) {
                     if (d.has(k) && !d.isNull(k)) opts.put(k, d.get(k))
                 }
                 json(
@@ -132,7 +147,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
                 val parsed = parseImportList(content)
                 val urls = parsed.first
                 val opts = JSONObject()
-                for (k in listOf("run_at", "ratelimit_kbps")) {
+                for (k in OPT_KEYS) {
                     if (d.has(k) && !d.isNull(k)) opts.put(k, d.get(k))
                 }
                 val r = if (urls.isNotEmpty()) engine.add(
@@ -179,6 +194,16 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
             "/api/settings" -> json(engine.applySettings(d))
             "/api/selftest" -> { selftest.start(); json(JSONObject()) }
             "/api/update/download" -> { app.updater.download(); json(app.updater.statusJson()) }
+            "/api/update/open" -> { app.updater.openInstaller(); json(app.updater.statusJson()) }
+            "/api/ytdlp/update" -> { engine.startYtdlpUpdate(); json(engine.ytdlpState) }
+            "/api/sponsorblock/check" -> {
+                val vid = (d.optString("video_id").trim()).ifEmpty {
+                    val url = d.optString("url")
+                    Regex("(?:v=|youtu\\.be/|shorts/)([A-Za-z0-9_-]{11})").find(url)
+                        ?.groupValues?.get(1) ?: url
+                }
+                json(engine.sponsorblockCheck(vid))
+            }
             else -> err(Response.Status.NOT_FOUND, "not found")
         }
     }
@@ -196,11 +221,8 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
     }
 
     private fun diagnostics(): JSONObject {
-        val version = try {
-            com.yausername.youtubedl_android.YoutubeDL.getInstance().version(app) ?: "bundled"
-        } catch (_: Exception) {
-            "bundled"
-        }
+        val version = engine.ytdlpVersion()
+        val sb = try { engine.sponsorblockCheck("jNQXAC9IVRw") } catch (_: Exception) { null }
         return JSONObject().apply {
             put("yt_dlp", version)
             put("ffmpeg", FFmpegBin.path(app) != null)
@@ -208,6 +230,13 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
             put("spotdl", "built-in (android)")
             put("nvenc", false)
             put("vaapi", false)
+            // 1.0.5 desktop parity
+            put("aria2c", false)
+            put("aria2c_version", "")
+            put("sponsorblock", sb?.optBoolean("reachable") ?: false)
+            put("player_clients", JSONArray(listOf("android", "default (web family)")))
+            put("ytdlp_latest", JSONObject.NULL)
+            put("ytdlp_update", false)
         }
     }
 
@@ -231,6 +260,15 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
     }
 
     companion object {
+        /** Per-download option keys forwarded from the web UI to the engine (1.0.5 set). */
+        val OPT_KEYS = listOf(
+            "format_id", "subs", "split_chapters", "ratelimit_kbps", "run_at", "force",
+            "playlist_items", "min_duration", "max_duration", "title_filter",
+            "sections", "video_password", "username", "password", "extra_args",
+            "fps", "format_sort", "container", "sponsorblock", "sb_cats",
+            "downloader", "concurrent_fragments", "write_meta", "name_template"
+        )
+
         fun parseImportList(text: String): Pair<List<String>, JSONArray> {
             val res = JSONArray()
             val urls = ArrayList<String>()

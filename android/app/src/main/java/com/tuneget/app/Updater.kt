@@ -24,9 +24,12 @@ class Updater(private val app: Context) {
     @Volatile var pct: Double = 0.0
     @Volatile var error: String = ""
     @Volatile var apkFile: File? = null
+    /** idle | checking | downloading | done | error — mirrors the desktop update STATE. */
+    @Volatile var state: String = "idle"
 
     fun statusJson(): JSONObject = JSONObject().apply {
         put("current", App.VERSION)
+        put("state", state)
         put("checking", checking)
         put("available", available)
         put("latest", latest ?: JSONObject.NULL)
@@ -34,13 +37,16 @@ class Updater(private val app: Context) {
         put("url", url)
         put("downloading", downloading)
         put("pct", Math.round(pct * 10) / 10.0)
+        put("file", apkFile?.absolutePath ?: JSONObject.NULL)
         put("error", error)
     }
 
-    /** One silent check; safe to call from any thread. */
+    /** One silent check; safe to call from any thread. Notifies the user by itself
+     *  the first time an update is found (badge in the UI + system notification). */
     fun check(): JSONObject {
         if (checking) return statusJson()
         checking = true
+        state = "checking"
         error = ""
         try {
             val c = URL(App.UPDATE_URL).openConnection() as HttpURLConnection
@@ -53,13 +59,21 @@ class Updater(private val app: Context) {
             // whose version field tracks the desktop release, not ours.
             val v = j.optString("android_version").ifEmpty { j.optString("version") }
             if (v.isNotEmpty() && compareVersions(v, App.VERSION) > 0) {
+                val wasAvailable = available
                 latest = v
                 notes = j.optString("notes")
                 url = j.optString("android_url")
                 available = url.isNotEmpty()
+                if (available) {
+                    state = "idle"
+                    if (!wasAvailable) Notifications.updateAvailable(app, v, notes)
+                }
+            } else {
+                state = "idle"
             }
         } catch (_: Exception) {
             // silent by design
+            state = "idle"
         } finally {
             checking = false
         }
@@ -70,6 +84,7 @@ class Updater(private val app: Context) {
     fun download(onDone: (Boolean) -> Unit = {}) {
         if (downloading || url.isEmpty()) return
         downloading = true
+        state = "downloading"
         pct = 0.0
         error = ""
         Thread {
@@ -95,15 +110,23 @@ class Updater(private val app: Context) {
                 }
                 c.disconnect()
                 apkFile = out
+                state = "done"
                 install(out)
                 onDone(true)
             } catch (e: Exception) {
                 error = (e.message ?: "download failed").take(200)
+                state = "error"
                 onDone(false)
             } finally {
                 downloading = false
             }
         }.start()
+    }
+
+    /** Re-open the system installer for an already-downloaded APK (the "Open installer" button). */
+    fun openInstaller() {
+        val f = apkFile
+        if (f != null && f.exists()) install(f)
     }
 
     private fun install(apk: File) {
