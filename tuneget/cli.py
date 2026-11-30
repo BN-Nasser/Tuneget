@@ -52,7 +52,8 @@ COMMANDS = [
     ("history [--clear]", "list or clear downloaded items"),
     ("subs add|list|remove|check|watch", "follow a channel or playlist, grab new videos"),
     ("selftest", "run real checks on this computer: PASS/FAIL with reasons"),
-    ("health", "check ffmpeg, yt-dlp, node, spotdl, GPU encoders"),
+    ("health", "check ffmpeg, yt-dlp, node, spotdl, aria2c, SponsorBlock, GPU encoders"),
+    ("ytdlp-update", "update yt-dlp to the latest release (pip installs only)"),
     ("media-refresh jellyfin|plex", "ask your media server to rescan"),
     ("ui", "open the graphical interface in your browser"),
 ]
@@ -69,6 +70,7 @@ def print_menu():
     for e in ("tuneget get https://youtube.com/playlist?list=... -a -f mp3 -b 320",
               "tuneget get LINK1 LINK2 LINK3 -q 1080 --subs en --limit 2000",
               "tuneget get https://open.spotify.com/playlist/...",
+              "tuneget get LINK --sponsorblock remove --downloader aria2c --container mkv",
               "tuneget preview LINK1 LINK2",
               'tuneget get LINK --at "2026-12-01 03:00"     (waits in this window)'):
         print("    " + dim(e))
@@ -90,11 +92,21 @@ def parse_when(s):
 
 
 def apply_settings(a):
-    core.SETTINGS["cookies_file"] = getattr(a, "cookies", None)
-    core.SETTINGS["cookies_browser"] = getattr(a, "cookies_from_browser", None)
+    # CLI flags override persisted settings, but only when actually given.
+    if getattr(a, "cookies", None) is not None: core.SETTINGS["cookies_file"] = a.cookies
+    if getattr(a, "cookies_from_browser", None) is not None: core.SETTINGS["cookies_browser"] = a.cookies_from_browser
     if getattr(a, "no_chapters", False): core.SETTINGS["chapters"] = False
     if getattr(a, "no_embed", False): core.SETTINGS["embed"] = False
     if getattr(a, "again", False): core.SETTINGS["skip_known"] = False
+    if getattr(a, "sponsorblock", None): core.SETTINGS["sponsorblock"] = a.sponsorblock
+    if getattr(a, "sb_cats", None): core.SETTINGS["sb_cats"] = [c.strip() for c in a.sb_cats.split(",") if c.strip()]
+    if getattr(a, "downloader", None): core.SETTINGS["downloader"] = a.downloader
+    if getattr(a, "concurrent_fragments", None): core.SETTINGS["concurrent_fragments"] = a.concurrent_fragments
+    if getattr(a, "container", None): core.SETTINGS["container"] = a.container
+    if getattr(a, "format_sort", None): core.SETTINGS["format_sort"] = a.format_sort
+    if getattr(a, "sleep_interval", None) is not None: core.SETTINGS["sleep_interval"] = a.sleep_interval
+    if getattr(a, "name_template", None): core.SETTINGS["name_template"] = a.name_template
+    if getattr(a, "write_meta", False): core.SETTINGS["write_meta"] = True
 
 
 def add_common(p):
@@ -108,13 +120,40 @@ def add_dl_opts(d):
     d.add_argument("-f", "--format", default="mp3", help="audio: mp3/m4a/opus/best (default mp3)")
     d.add_argument("-b", "--bitrate", default="192", help="mp3 kbps: 128/192/256/320 (default 192)")
     d.add_argument("-o", "--out", default=None, help="output folder (default ~/Downloads/Tuneget)")
-    d.add_argument("-j", "--jobs", type=int, default=3, help="parallel downloads (default 3)")
+    d.add_argument("-j", "--jobs", default="3", help="parallel downloads: 1-8 or auto (default 3)")
     d.add_argument("--subs", default=None, metavar="LANGS", help="embed subtitles, e.g. en,ar")
     d.add_argument("--split-chapters", "--chapters", dest="chapters", action="store_true", help="split into one file per chapter")
     d.add_argument("--no-chapters", action="store_true", help="do not embed chapter markers (embedded by default)")
     d.add_argument("--no-embed", action="store_true", help="do not embed thumbnail and tags")
     d.add_argument("--limit", type=int, default=None, metavar="KB/S", help="speed limit in KB/s")
     d.add_argument("--again", action="store_true", help="download even if already in history")
+    d.add_argument("--sponsorblock", default=None, choices=["off", "mark", "remove", "chapter"],
+                   help="SponsorBlock: mark segments as chapters, remove them, or off (default off)")
+    d.add_argument("--sb-cats", default=None, metavar="CATS",
+                   help="SponsorBlock categories, comma separated (default sponsor,intro,outro,selfpromo,interaction)")
+    d.add_argument("--downloader", default=None, choices=["auto", "native", "aria2c"],
+                   help="download engine: auto uses aria2c when installed, else the built-in one (default auto)")
+    d.add_argument("--concurrent-fragments", type=int, default=None, metavar="N",
+                   help="parallel fragments for the built-in downloader (default 4)")
+    d.add_argument("--container", default=None, choices=["mp4", "mkv", "webm"], help="output container (default mp4)")
+    d.add_argument("--format-sort", default=None, metavar="ORDER", help="prefer formats, e.g. res,fps,codec (yt-dlp -S)")
+    d.add_argument("--fps", type=int, default=None, metavar="N", help="max frame rate, e.g. 30 or 60")
+    d.add_argument("--playlist-items", default=None, metavar="RANGE", help="only these playlist items, e.g. 1-10,20")
+    d.add_argument("--min-duration", type=int, default=None, metavar="SEC", help="playlist filter: skip shorter videos")
+    d.add_argument("--max-duration", type=int, default=None, metavar="SEC", help="playlist filter: skip longer videos")
+    d.add_argument("--title-contains", default=None, metavar="TEXT", help="playlist filter: title must contain this text")
+    d.add_argument("--section", dest="sections", action="append", default=None, metavar="START-END",
+                   help="download only this part, e.g. 1:30-5:00 (repeatable)")
+    d.add_argument("--write-meta", action="store_true", help="save .info.json, description and thumbnail next to the file")
+    d.add_argument("--video-password", default=None, metavar="PW", help="password for a password-protected video")
+    d.add_argument("--username", default=None, metavar="USER", help="site login (rarely needed)")
+    d.add_argument("--password", default=None, metavar="PW", help="site password (rarely needed)")
+    d.add_argument("--name-template", default=None, metavar="TPL",
+                   help="filename template, e.g. '%(uploader)s - %(title)s.%(ext)s'")
+    d.add_argument("--extra-args", default=None, metavar="JSON",
+                   help='any other yt-dlp option as JSON, e.g. \'{"sleep_interval": 5}\'')
+    d.add_argument("--sleep-interval", type=int, default=None, metavar="SEC",
+                   help="pause between requests (default 1; higher helps against bot checks)")
     add_common(d)
 
 
@@ -150,8 +189,9 @@ def build_parser():
     sr = ss.add_parser("remove", help="stop following"); sr.add_argument("id", type=int)
     sc = ss.add_parser("check", help="check now and download anything new"); sc.add_argument("id", type=int, nargs="?"); add_common(sc)
     sw = ss.add_parser("watch", help="keep checking on schedule (leave this window open)"); add_common(sw)
-    sub.add_parser("selftest", help="download a tiny public video, a 2-item playlist, audio, subtitle and a Spotify track and report PASS/FAIL")
-    sub.add_parser("health", help="check ffmpeg, yt-dlp, node, spotdl and GPU encoders")
+    sub.add_parser("selftest", help="download a tiny public video, a 2-item playlist, audio, subtitle, SponsorBlock check and a Spotify track and report PASS/FAIL")
+    sub.add_parser("health", help="check ffmpeg, yt-dlp, node, spotdl, aria2c, SponsorBlock and GPU encoders")
+    sub.add_parser("ytdlp-update", help="update yt-dlp to the latest release (pip installs only; frozen builds need a new Tuneget release)")
     mr = sub.add_parser("media-refresh", help="ask Jellyfin or Plex to rescan (env JELLYFIN_URL/JELLYFIN_TOKEN or PLEX_URL/PLEX_TOKEN)")
     mr.add_argument("kind", choices=["jellyfin", "plex"])
     u = sub.add_parser("ui", help="open the graphical interface in your browser")
@@ -181,6 +221,7 @@ def cmd_preview(urls):
 def run_downloads(m, urls, mode, a, opts):
     r = m.add(urls, mode, a.quality, a.format, a.bitrate, a.out, **opts)
     for u in r.get("skipped", []): print(yellow("↷ ") + "already downloaded, skipped: %s  (use --again to repeat)" % u)
+    if r.get("filtered"): print(dim("  %d playlist item(s) filtered out (--min-duration/--max-duration/--title-contains)" % r["filtered"]))
     for e in r["errors"]: err("%s\n    %s" % (e["url"], e["error"]))
     if not r["added"]:
         return 1
@@ -225,16 +266,15 @@ def run_downloads(m, urls, mode, a, opts):
     for x in s:
         if x["state"] == "done":
             ok += 1
-            print(green(" ✓ ") + x["title"] + dim("  → %s" % x["file"]))
+            via = (" via %s" % x["client"]) if x.get("client") else ""
+            tries = (" (attempt %d)" % x["attempts"]) if x.get("attempts", 1) > 1 else ""
+            print(green(" ✓ ") + x["title"] + dim("  → %s%s%s" % (x["file"], via, tries)))
         else:
             e = x["error"] or x["state"]
-            if "not a bot" in e: e = "YouTube asked to confirm you are not a bot (see tip below)"
-            print(red(" ✗ ") + "%s: %s" % (x["title"], e[:160]))
+            print(red(" ✗ ") + "%s: %s" % (x["title"], e[:400]))
     total = sum(x["size"] or 0 for x in s if x["state"] == "done")
     print(bold("\n%d/%d downloaded" % (ok, len(s))) + (dim("  ·  %s  ·  %s  ·  folder: %s" % (fmt_b(total), fmt_t(time.time() - t0), a.out or core.default_dir())) if ok else ""))
     if tty and ok: sys.stdout.write("\a")
-    if any("not a bot" in (x["error"] or "") for x in s):
-        print(yellow("Tip: YouTube asked to confirm you are not a bot. Retry with --cookies-from-browser chrome (or --cookies cookies.txt)."))
     return 0 if ok == len(s) else 2
 
 
@@ -266,6 +306,7 @@ def dispatch(a):
     if a.cmd == "ui":
         from .server import serve
         return serve(a.port, not a.no_open)
+    core.load_settings(core.Store())  # persisted settings first, CLI flags override below
     apply_settings(a)
     if a.cmd == "selftest":
         from . import selftest
@@ -281,13 +322,20 @@ def dispatch(a):
     if a.cmd == "health":
         d = core.diagnostics()
         def row(n, ok, extra=""): print(" %s %-8s %s" % (green("✓") if ok else red("✗"), n, dim(extra)))
-        row("yt-dlp", d["yt_dlp"], d["yt_dlp"])
+        row("yt-dlp", d["yt_dlp"], d["yt_dlp"] + ("  (latest %s — run: tuneget ytdlp-update)" % d["ytdlp_latest"] if d.get("ytdlp_update") else ""))
         row("ffmpeg", d["ffmpeg"], "" if d["ffmpeg"] else "install it: needed for mp3, merging, chapters, subtitles")
         row("node", d["node"], "" if d["node"] else "optional, helps some YouTube links")
+        row("aria2c", d["aria2c"], d.get("aria2c_version") or "faster downloads (sudo apt install aria2)")
+        row("sponsorblock", d["sponsorblock"], "" if d["sponsorblock"] else "api unreachable (offline?) — --sponsorblock will fail")
         row("spotdl", d["spotdl"], d["spotdl"] or "needed for Spotify")
         row("NVENC", d["nvenc"], "NVIDIA encoder"); row("VAAPI", d["vaapi"], "Intel/AMD encoder")
+        print(dim(" Player clients: android first, then default (bot-check fallback)"))
         print(dim(" Data folder: %s" % os.path.dirname(core.Store().db.execute("PRAGMA database_list").fetchone()[2])))
         return 0 if d["ffmpeg"] else 1
+    if a.cmd == "ytdlp-update":
+        r = core.update_ytdlp()
+        print((green("✓ ") if r["ok"] else red("✗ ")) + r["message"])
+        return 0 if r["ok"] else 1
     if a.cmd == "media-refresh":
         print(green("✓ ") + core.refresh_media_server(a.kind)["status"]); return 0
     if a.cmd == "info":
@@ -296,6 +344,7 @@ def dispatch(a):
             print(json.dumps(r, indent=2, ensure_ascii=False)); return 0
         print(bold(r["title"]) + dim("  (%s%s%s)" % (r["kind"], ", %d items" % r["count"] if r["count"] > 1 else "", ", " + fmt_t(r["duration"]) if r.get("duration") else "")))
         if r.get("uploader"): print(dim(" by " + r["uploader"]))
+        if r.get("client"): print(dim(" read via the %s player client" % r["client"]))
         if r["formats"]:
             print(bold("\n Formats") + dim("   use: tuneget get URL --format-id ID"))
             for f in r["formats"]: print("   %s %s" % (cyan(f["id"].ljust(12)), f["label"]))
@@ -331,6 +380,29 @@ def dispatch(a):
     if getattr(a, "format_id", None): opts["format_id"] = a.format_id
     if getattr(a, "again", False): opts["force"] = True
     if getattr(a, "at", None): opts["run_at"] = parse_when(a.at)
+    if getattr(a, "sponsorblock", None): opts["sponsorblock"] = a.sponsorblock
+    if getattr(a, "sb_cats", None): opts["sb_cats"] = [c.strip() for c in a.sb_cats.split(",") if c.strip()]
+    if getattr(a, "downloader", None): opts["downloader"] = a.downloader
+    if getattr(a, "concurrent_fragments", None): opts["concurrent_fragments"] = a.concurrent_fragments
+    if getattr(a, "container", None): opts["container"] = a.container
+    if getattr(a, "format_sort", None): opts["format_sort"] = a.format_sort
+    if getattr(a, "fps", None): opts["fps"] = a.fps
+    if getattr(a, "playlist_items", None): opts["playlist_items"] = a.playlist_items
+    if getattr(a, "min_duration", None) is not None: opts["min_duration"] = a.min_duration
+    if getattr(a, "max_duration", None) is not None: opts["max_duration"] = a.max_duration
+    if getattr(a, "title_contains", None): opts["title_filter"] = a.title_contains
+    if getattr(a, "sections", None): opts["sections"] = a.sections
+    if getattr(a, "write_meta", False): opts["write_meta"] = True
+    if getattr(a, "video_password", None): opts["video_password"] = a.video_password
+    if getattr(a, "username", None): opts["username"] = a.username
+    if getattr(a, "password", None): opts["password"] = a.password
+    if getattr(a, "name_template", None): opts["name_template"] = a.name_template
+    if getattr(a, "sleep_interval", None) is not None: opts["sleep_interval"] = a.sleep_interval
+    if getattr(a, "extra_args", None):
+        try:
+            opts["extra_args"] = json.loads(a.extra_args)
+        except Exception:
+            err("--extra-args must be valid JSON, e.g. '{\"sleep_interval\": 5}'"); return 1
     if a.cmd == "import":
         urls, res = core.parse_import_list(open(a.file, encoding="utf-8").read())
         for r in res:
