@@ -191,6 +191,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
                 json(MediaRefresh.refresh(kind, p.getString("${kind}_url", "") ?: "", p.getString("${kind}_token", "") ?: ""))
             }
             "/api/open-folder" -> { openFolder(d.optString("path")); json(JSONObject()) }
+            "/api/cookies/import" -> json(engine.importCookies(d.optString("text")))
             "/api/settings" -> json(engine.applySettings(d))
             "/api/selftest" -> { selftest.start(); json(JSONObject()) }
             "/api/update/download" -> { app.updater.download(); json(app.updater.statusJson()) }
@@ -268,7 +269,7 @@ class LocalServer(private val app: App, port: Int) : NanoHTTPD("127.0.0.1", port
             "fps", "format_sort", "container", "sponsorblock", "sb_cats",
             "downloader", "concurrent_fragments", "write_meta", "name_template",
             "date_after", "date_before", "max_downloads", "break_on_existing", "template",
-            "remove_chapters", "recode_video", "remux_video", "sub_auto", "sub_format", "netrc", "twofactor", "wait_for_video"
+            "remove_chapters", "recode_video", "remux_video", "sub_auto", "sub_format", "netrc", "twofactor", "wait_for_video", "min_views", "max_age_limit"
         )
 
         fun parseImportList(text: String): Pair<List<String>, JSONArray> {

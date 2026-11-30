@@ -598,6 +598,10 @@ class Engine(private val app: App, workers: Int = 3) {
         val wv = j.opts.optInt("wait_for_video", 0)
         if (wv > 0) r.addOption("--wait-for-video", "30-${maxOf(30, wv * 60)}")
         if (j.opts.optBoolean("netrc")) r.addOption("--netrc")
+        val parts = ArrayList<String>()
+        j.opts.optInt("min_views", 0).takeIf { it > 0 }?.let { parts.add("view_count >= $it") }
+        j.opts.optInt("max_age_limit", 0).takeIf { it > 0 }?.let { parts.add("age_limit <= $it") }
+        if (parts.isNotEmpty()) r.addOption("--match-filters", parts.joinToString(" & "))
         j.opts.optString("twofactor").takeIf { it.isNotEmpty() }?.let { r.addOption("--twofactor", it) }
         // video password / auth (per-run only, never persisted)
         j.opts.optString("video_password").takeIf { it.isNotEmpty() }?.let { r.addOption("--video-password", it) }
@@ -1126,6 +1130,18 @@ class Engine(private val app: App, workers: Int = 3) {
     fun settingsNameTemplate(): String = prefs().getString("name_template", "") ?: ""
     fun settingsWriteMeta(): Boolean = prefs().getBoolean("write_meta", false)
 
+    /** Paste-in cookies.txt (Netscape format): saved app-private and used for every download. */
+    fun importCookies(text: String): JSONObject {
+        val t = text.replace("\r\n", "\n").trim()
+        val rows = t.split("\n").filter { it.isNotEmpty() && !it.startsWith("#") && it.count { c -> c == '\t' } >= 6 }
+        if (rows.isEmpty() || t.length > 2_000_000) {
+            return JSONObject().put("error", "That does not look like a cookies.txt file (Netscape format, tab-separated lines).")
+        }
+        val f = File(app.filesDir, "cookies.txt")
+        f.writeText("# Netscape HTTP Cookie File\n$t\n")
+        prefs().edit().putString("cookies_file", f.absolutePath).apply()
+        return JSONObject().put("path", f.absolutePath).put("cookies", rows.size)
+    }
     fun settingsRestrictFilenames(): Boolean = prefs().getBoolean("restrict_filenames", false)
     fun settingsSetMtime(): Boolean = prefs().getBoolean("set_mtime", true)
     fun settingsGeo(): String = (prefs().getString("geo_bypass_country", "") ?: "").trim()
