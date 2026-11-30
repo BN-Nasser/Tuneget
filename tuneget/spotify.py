@@ -25,6 +25,10 @@ def _get(fmt="mp3", bitrate="192"):
             a = []
             if shutil.which("node"):
                 a.append("--js-runtimes node")
+            # Same player-client fix as Tuneget itself (Rukn 1.1.12): android
+            # first, then the default clients, so spotdl does not hit the
+            # "confirm you're not a bot" check either.
+            a.append("--extractor-args youtube:player_client=android,web")
             if SETTINGS["cookies_file"]:
                 a.append('--cookies "%s"' % SETTINGS["cookies_file"])
             if SETTINGS["cookies_browser"]:
