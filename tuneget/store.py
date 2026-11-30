@@ -15,6 +15,7 @@ class Store:
             self.db.execute("CREATE TABLE IF NOT EXISTS history(url TEXT PRIMARY KEY, title TEXT, file TEXT, mode TEXT, size INT, done_at REAL)")
             self.db.execute("CREATE TABLE IF NOT EXISTS queue(id INTEGER PRIMARY KEY, spec TEXT)")
             self.db.execute("CREATE TABLE IF NOT EXISTS subs(id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT UNIQUE, title TEXT, interval INT, last_id TEXT, last_check REAL, spec TEXT, paused INT DEFAULT 0)")
+            self.db.execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)")
 
     def q(self, sql, a=(), one=False):
         with self.lock, self.db:
@@ -42,3 +43,10 @@ class Store:
 
     def load_queue(self):
         return [json.loads(r["spec"]) for r in self.q("SELECT spec FROM queue ORDER BY id")]
+
+    def get_setting(self, key, default=None):
+        r = self.q("SELECT value FROM settings WHERE key=?", (key,), one=True)
+        return r["value"] if r else default
+
+    def set_setting(self, key, value):
+        self.q("INSERT OR REPLACE INTO settings VALUES(?,?)", (key, value))
