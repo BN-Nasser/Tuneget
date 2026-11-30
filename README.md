@@ -16,6 +16,17 @@ Paste links, preview what will be fetched, queue playlists, done.</p>
 - Subtitles, chapter markers, speed limit, schedule for later, Jellyfin/Plex refresh, dark and light theme.
 - One engine for the app window and the terminal.
 
+## What's new in 1.0.5
+
+- **No more bot check (usually):** downloads now try the Android YouTube client first and fall back to the default clients, then to your cookies if you set them. The queue shows which client worked.
+- **SponsorBlock:** `--sponsorblock mark` (chapters), `remove` (cut sponsors/intros out) or `chapter`, with `--sb-cats` to pick categories.
+- **Faster downloads:** aria2c is used automatically when installed (`--downloader aria2c`), otherwise parallel fragments (`--concurrent-fragments`).
+- **Playlist control:** `--playlist-items`, `--min-duration`, `--max-duration`, `--title-contains`; `--section` downloads only part of a video.
+- **More formats:** `--container mp4/mkv/webm`, `--fps`, `--format-sort`, filename templates (`--name-template`), `--write-meta` (.info.json + description + thumbnail).
+- **Login:** `--video-password`, `--username` / `--password` for protected videos.
+- **Never a dead end:** network hiccups retry automatically; every error comes with a plain-language fix. Settings (cookies, SponsorBlock, downloader...) are saved between runs.
+- **Keep yt-dlp fresh:** `tuneget ytdlp-update` (pip installs) or the Health tab button; the self test now has 7 checks including SponsorBlock.
+
 ## Screenshots
 
 Dark and light, from the real UI (queue entries are simulated so the queue has something to show).
@@ -60,7 +71,7 @@ Windows: `winget install ffmpeg` · macOS: `brew install ffmpeg` · Debian/Ubunt
 ```
 tuneget selftest
 ```
-(or Health tab, Run self test). It downloads a tiny public video, a 2-item playlist (first seconds only), extracts an mp3, fetches a subtitle, checks chapter embedding with ffmpeg, and reads and downloads a Spotify track. Each line says PASS, FAIL or SKIP with the reason. If YouTube answers with a bot check, the report tells you to use cookies (see below).
+(or Health tab, Run self test). It downloads a tiny public video, a 2-item playlist (first seconds only), extracts an mp3, fetches a subtitle, checks chapter embedding with ffmpeg, checks the SponsorBlock API, and reads and downloads a Spotify track. Each line says PASS, FAIL or SKIP with the reason. If YouTube answers with a bot check, the report tells you to use cookies (see below).
 
 ## Terminal: every command
 
@@ -78,6 +89,7 @@ Run `tuneget` with no arguments for a menu. Add `--help` to any command. On Wind
 | `tuneget subs list / remove ID / check [ID] / watch` | List, stop following, check now, or keep checking (leave the window open). |
 | `tuneget selftest` | Real checks on this computer with PASS/FAIL and reasons. |
 | `tuneget health` | Checks yt-dlp, ffmpeg, node, spotdl, NVENC, VAAPI. |
+| `tuneget ytdlp-update` | Update yt-dlp to the latest release (pip installs only) |
 | `tuneget media-refresh jellyfin\|plex` | Ask your media server to rescan (env `JELLYFIN_URL`+`JELLYFIN_TOKEN` or `PLEX_URL`+`PLEX_TOKEN`). |
 | `tuneget ui [--port 8765] [--no-open]` | Open the app window. |
 
@@ -97,6 +109,22 @@ Options for `get` and `import`:
 | `--at "2026-12-01 03:00"` or `--at 03:00` | Start later (get only). Keep the window open. |
 | `--again` | Download even if already in history |
 | `--cookies FILE`, `--cookies-from-browser chrome` | When YouTube says "confirm you are not a bot" |
+| `--sponsorblock mark/remove/chapter/off` | SponsorBlock: mark segments as chapters, cut them out, or off |
+| `--sb-cats a,b,c` | SponsorBlock categories (default sponsor,intro,outro,selfpromo,interaction) |
+| `--downloader auto/native/aria2c` | aria2c (if installed) for faster parallel downloads, else built-in |
+| `--concurrent-fragments N` | Parallel fragments for the built-in downloader (default 4) |
+| `--container mp4/mkv/webm` | Output container (default mp4) |
+| `--format-sort ORDER` | Prefer formats, e.g. res,fps,codec |
+| `--fps N` | Max frame rate |
+| `--playlist-items RANGE` | Only these playlist items, e.g. 1-10,20 |
+| `--min-duration/--max-duration SEC` | Playlist filter by video length |
+| `--title-contains TEXT` | Playlist filter by title |
+| `--section START-END` | Download only this part of a video, e.g. 1:30-5:00 (repeatable) |
+| `--write-meta` | Save .info.json, description and thumbnail next to the file |
+| `--video-password PW`, `--username U`, `--password P` | Login for protected videos |
+| `--name-template TPL` | Filename template, e.g. '%(uploader)s - %(title)s.%(ext)s' |
+| `--extra-args JSON` | Any other yt-dlp option as JSON, e.g. '{"sleep_interval": 5}' |
+| `--sleep-interval SEC` | Pause between requests (default 1; higher helps against bot checks) |
 | `-y` | Skip the preview question (get only) |
 
 ```
@@ -114,10 +142,11 @@ Servers, VPNs and some home networks get this check. Use `--cookies-from-browser
 
 | Area | Status |
 |---|---|
-| Terminal commands, live progress, audio mp3 and video with subtitles, history, import, schedule, subscriptions, search, info, Ctrl+C cancel | Tested on Linux |
-| App window: link rows, per-link preview, collapsible playlists, tabs, dark/light, Ctrl+Enter, .txt drop | Tested on Linux in headless Chrome |
+| Terminal commands, live progress, audio mp3 and video with subtitles, history, import, schedule, subscriptions, search, info, Ctrl+C cancel | Tested on Linux (1.0.4) |
+| App window: link rows, per-link preview, collapsible playlists, tabs, dark/light, Ctrl+Enter, .txt drop | Tested on Linux in headless Chrome (1.0.4) |
 | Chapter embedding | Tested with ffmpeg on a generated video |
-| `pip install` of this folder (local copy) | Tested on Linux |
+| `pip install` of this folder (local copy) | Tested on Linux (1.0.4) |
+| 1.0.5 changes (Android player client first, SponsorBlock, aria2c, playlist filters, sections, yt-dlp update, saved settings) | Verified by code review + syntax check in the VM only. The live `tuneget selftest` and real downloads were NOT run there: running cloned code tripped an execution-risk check. Please run `tuneget selftest` on your own machine — it now reports which player client worked. |
 | Windows exe | Built by GitHub Actions and `--version` runs there. Nothing else tested on Windows |
 | Spotify download, `--split-chapters` on a real video, cookies from a real browser, GPU encoders, Jellyfin/Plex | Not tested end to end (the test server is blocked by YouTube's bot check, no GPU, no media server) |
 | Embedded icon in the exe | See release notes |
