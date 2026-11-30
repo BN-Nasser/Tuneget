@@ -1,6 +1,6 @@
 [project]
 name = "tuneget"
-version = "1.0.6"
+version = "1.1.0"
 description = "Download YouTube videos/playlists and Spotify playlists, with a web UI and a CLI"
 requires-python = ">=3.9"
 dependencies = ["yt-dlp>=2025.1.1", "spotdl>=4.2.0"]

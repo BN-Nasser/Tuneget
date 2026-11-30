@@ -16,6 +16,16 @@ Paste links, preview what will be fetched, queue playlists, done.</p>
 - Subtitles, chapter markers, speed limit, schedule for later, Jellyfin/Plex refresh, dark and light theme.
 - One engine for the app window and the terminal.
 
+## What's new in 1.1.0
+
+- **yt-dlp keeps itself fresh** (default on, Settings toggle and "Check now"): checked on start and periodically, verified, and rolled back if it fails a self-check. Desktop and Android.
+- **Fewer bot-checks:** proxy, PO token, player-client order and fallback, retries with backoff, IPv4/IPv6 choice, sleep between requests, download archive, live-from-start. Impersonation is desktop-only.
+- **SponsorBlock now really works on desktop** (the old modes were silently ignored by the yt-dlp Python API).
+- **More control:** saved command templates, playlist date range and max videos, cut chapters by title, remux or re-encode, subtitle format, view-count and age filters, wait for premieres, netrc and 2FA, safe filenames, geo-bypass country, User-Agent and Referer.
+- **Cookies:** paste a cookies.txt into Settings and import it (also on Android).
+- **Follows your system light or dark theme** unless you pick one.
+- **Security:** the local web UI now rejects cross-site and non-JSON POSTs and spoofed Host headers. The Android app was already protected by its per-session cookie.
+
 ## What's new in 1.0.6
 
 - **Same app as 1.0.5, re-released under the new name:** the download files are now `tuneget+.exe` (Windows) and `tuneget+` (Linux), so the download buttons work again. No feature changes.
