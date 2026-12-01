@@ -3,6 +3,17 @@
 <style>
 .sk{border-radius:10px;background:linear-gradient(90deg,rgba(128,128,128,.14) 25%,rgba(128,128,128,.30) 50%,rgba(128,128,128,.14) 75%);background-size:200% 100%;animation:shm 1.1s infinite}
 @keyframes shm{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.pvf{margin-top:10px;border-radius:12px;padding:10px 12px;background:linear-gradient(135deg,rgba(124,92,255,.12),rgba(34,211,238,.08));border:1px solid rgba(124,92,255,.35)}
+.pvf.pvf-new{animation:pvfin .28s cubic-bezier(.2,.8,.2,1)}@keyframes pvfin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.pvf .nm{display:flex;gap:8px;align-items:center}.pvf .nm input{flex:1;min-width:0;border-radius:10px;border:1px solid var(--line);background:var(--in);color:var(--tx);padding:9px 12px;font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s}
+.pvf .nm input:focus{border-color:var(--a);box-shadow:0 0 0 3px #7c5cff33}
+.pvf .path{margin-top:8px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--b);word-break:break-all}
+.pvf .path span{color:var(--mut)}.pvf .acts{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pvf .mini{border:1px solid var(--line);background:var(--card2);color:var(--tx);border-radius:9px;padding:6px 12px;font-size:12px;cursor:pointer;transition:border-color .15s,transform .1s}.pvf .mini:hover{border-color:var(--a)}.pvf .mini:active{transform:scale(.97)}
+.fsw svg{opacity:.85}.fsw{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx);border-radius:999px;padding:5px 12px 5px 6px;font-size:12px;cursor:pointer;transition:border-color .15s,background .15s;white-space:nowrap}
+.fsw:hover{border-color:var(--a)}.fsw i{width:30px;height:18px;border-radius:999px;background:#3a4262;position:relative;transition:background .2s;display:inline-block}
+.fsw i:after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.fsw.on{border-color:var(--a);background:rgba(124,92,255,.18)}.fsw.on i{background:linear-gradient(135deg,var(--a),var(--b))}.fsw.on i:after{transform:translateX(12px)}
 .pvth{width:64px;height:40px;border-radius:8px;object-fit:cover;background:rgba(128,128,128,.2);flex:none}
 .pvck{width:18px;height:18px;accent-color:#6c5ce7;flex:none}
 
@@ -178,20 +189,45 @@ async function preview(){const u=links();if(!u.length)return;$('msg').className=
  PVT=r.total;drawPV();
  const t=setInterval(async()=>{try{const st=await post('/api/preview/status',{id:r.id});PV=st.items;PVT=st.total;drawPV();if(st.finished)clearInterval(t)}catch(e){clearInterval(t)}},700);}
 
-function drawPV(){const ready=PV.length,total=PVT||ready;let allEnt=0,selEnt=0,selUrls=[];
+let PVF={},PVFA=null;
+const pvSan=n=>String(n||'').replace(/[<>:"|?*\\\/\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim().replace(/^\.+|\.+$/g,'');
+const pvSep=b=>(b.indexOf('\\')>=0&&b.indexOf('/')<0)?'\\':'/';
+const pvDef=()=>(($('out')&&$('out').value)||cfg.outdir||'').replace(/[\\\/]+$/,'');
+function pvFo(x){return PVF[x.url]||(PVF[x.url]={on:false,name:pvSan(x.title)||'Playlist',parent:null})}
+function pvParent(f){return (f.parent||pvDef()).replace(/[\\\/]+$/,'')}
+function pvPath(f){const b=pvParent(f);return b+pvSep(b)+(pvSan(f.name)||'...')}
+function pvTog(u){const x=PV.find(v=>v.url==u);if(!x)return;const f=pvFo(x);f.on=!f.on;PVFA=f.on?u:null;drawPV(true)}
+function pvName(u,v){const f=PVF[u];if(!f)return;f.name=v;const el=document.getElementById('pvp_'+PV.findIndex(x=>x.url==u));if(el)el.textContent=pvPath(f)}
+async function pvBrowse(u){const f=PVF[u];if(!f)return;const r=await post('/api/pick',{start:pvParent(f)});if(r.folder){f.parent=r.folder;drawPV(true)}else if(r.reason=='no_window'){$('msg').textContent='The folder picker needs the app window; type the name instead.'}}
+function pvReset(u){const f=PVF[u];if(f){f.parent=null;drawPV(true)}}
+function drawPV(force){if(!force&&document.activeElement&&document.activeElement.classList&&document.activeElement.classList.contains("pvname"))return;const ready=PV.length,total=PVT||ready;let allEnt=0,selEnt=0,selUrls=[];
  const cards=PV.map((x,i)=>{
   if(x.error)return `<div class="row" style="margin-top:8px"><div style="flex:1"><div><span style="color:#e5484d">Cannot read</span> <b>${esc(x.title||x.url)}</b></div><div class="grp">${esc(x.error)}</div></div></div>`;
+  const fo=x.kind!='video'?pvFo(x):{on:false};const fpanel=fo.on?`<div class="pvf ${PVFA==x.url?'pvf-new':''}"><div class="nm"><span style="color:var(--b);display:flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" style="flex:none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><input class="pvname" value="${esc(fo.name)}" placeholder="Folder name" oninput="pvName('${esc(x.url)}',this.value)" onchange="drawPV(true)" onblur="drawPV(true)"></div><div class="path" id="pvp_${i}"><span>Saved to </span>${esc(pvPath(fo))}</div><div class="acts"><button class="mini" onclick="pvBrowse('${esc(x.url)}')">Choose another location</button>${fo.parent?`<button class="mini" onclick="pvReset('${esc(x.url)}')">Use default folder</button>`:'<span class="grp">inside your default download folder</span>'}</div></div>`:'';
   const ents=x.entries||[];const n=ents.filter(e=>PVCK[e.url]!==false).length;allEnt+=ents.length;selEnt+=n;
   const rows=ents.map(e=>`<label class="row" style="margin-top:4px;align-items:center;cursor:pointer"><input type="checkbox" class="pvck" ${PVCK[e.url]===false?'':'checked'} onchange="PVCK['${esc(e.url)}']=this.checked;drawPV()">${e.thumbnail?`<img class="pvth" src="${esc(e.thumbnail)}" loading="lazy">`:'<span class="pvth"></span>'}<span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(e.title||e.url)}</span>${e.duration?`<small class="grp">${fmtT(e.duration)}</small>`:''}</label>`).join('');
   return `<div style="margin-top:10px;border:1px solid rgba(128,128,128,.25);border-radius:12px;padding:10px">
    <div style="display:flex;gap:10px;align-items:center">${x.thumbnail?`<img src="${esc(x.thumbnail)}" style="width:96px;height:60px;object-fit:cover;border-radius:10px" loading="lazy">`:''}
     <div style="flex:1;min-width:0"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(x.title||x.url)}</b></div><div class="grp">${x.kind}${x.kind!='video'?' · '+x.count+' items':''}${x.duration?' · '+fmtT(x.duration):''}${x.uploader?' · '+esc(x.uploader):''}</div></div>
+    ${x.kind!='video'?`<button class="fsw ${fo.on?'on':''}" onclick="pvTog('${esc(x.url)}')" title="Put this playlist in its own folder"><i></i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" style="flex:none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> Own folder</button>`:''}
     <button class="go sec" onclick="pvCard(${i},true)">All</button><button class="go sec" onclick="pvCard(${i},false)">None</button></div>
+   ${fpanel}
    <div>${rows}</div></div>`}).join('');
  const skel=ready<total?Array.from({length:total-ready}).map(()=>'<div class="row sk" style="margin-top:8px;height:52px"></div>').join(''):'';
  const head=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${ready<total?'Scanning '+ready+' of '+total+' links...':'Preview'}</b><span class="grp">${allEnt} video(s) · ${selEnt} selected</span><span style="margin-left:auto;display:flex;gap:6px"><button class="go sec" onclick="pvSel(true)">Select all</button><button class="go sec" onclick="pvSel(false)">Deselect all</button></span></div>`;
  const foot=ready>=total&&allEnt?`<div class="row" style="margin-top:12px"><button class="go" style="margin-left:auto" onclick="dlPV()">Download ${selEnt} selected</button></div>`:'';
- $('an').innerHTML=`<div class="item" style="margin-top:12px">${head}${cards}${skel}${foot}</div>`}
+ $('an').innerHTML=`<div class="item" style="margin-top:12px">${head}${cards}${skel}${foot}</div>`;PVFA=null}
+async function dlPV(){
+ $('msg').className='msg';$('msg').textContent='';
+ const groups=[],loose=[];
+ for(const x of PV){if(x.error)continue;const urls=(x.entries||[]).filter(e=>e.url&&PVCK[e.url]!==false).map(e=>e.url);if(!urls.length)continue;
+  const f=PVF[x.url];if(f&&f.on&&x.kind!='video'&&pvSan(f.name))groups.push({urls,f});else loose.push(...urls)}
+ if(!groups.length&&!loose.length){$('msg').textContent='Nothing selected.';return}
+ let queued=0;
+ for(const g of groups){const m=await post('/api/mkdir',{base:pvParent(g.f),name:pvSan(g.f.name)});if(m.error||!m.folder){$('msg').textContent=m.error||'Could not create the folder';return}
+  const r=await addUrls(g.urls,{outdir:m.folder});queued+=(r.added||[]).length}
+ if(loose.length){const r=await addUrls(loose,{});queued+=(r.added||[]).length}
+ if(queued){PV=[];PVCK={};PVF={};$('urls')&&($('urls').value='');$('an')&&($('an').innerHTML='');$('msg').className='msg ok';$('msg').textContent=queued+' queued'}}
 function pvSel(v){PV.forEach(x=>(x.entries||[]).forEach(e=>PVCK[e.url]=v));drawPV()}
 function pvCard(i,v){(PV[i].entries||[]).forEach(e=>PVCK[e.url]=v);drawPV()}
 async function addLinks(){const u=links();if(!u.length)return;const fid=$('fmt')&&$('fmt').value;const r=await addUrls(u,fid&&u.length==1?{format_id:fid}:{});if(r.added&&r.added.length){$('urls').value='';$('an')&&($('an').innerHTML='')}}
