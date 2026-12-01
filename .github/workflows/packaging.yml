@@ -61,7 +61,7 @@ jobs:
           path: "*.snap"
 
   publish-snap:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     needs: snap
     runs-on: ubuntu-24.04
     env:
