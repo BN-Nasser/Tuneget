@@ -1,3 +1,19 @@
+tuneget (1.2.2-0ubuntu1) noble; urgency=medium
+
+  * Closing the window now quits Tuneget+ completely: the server, every
+    download worker and helper programs (ffmpeg, aria2c) are stopped and
+    the process exits, so Snap and App Center can update it. If downloads
+    are still running you are asked first. An open folder dialog no longer
+    keeps the app alive.
+  * The window carries the right class and desktop file id, so the dock
+    groups it under the Tuneget+ icon while open and it disappears when
+    closed (snap and deb launchers).
+  * Preview: per-playlist "Own folder" switch with an editable folder
+    name, a clear path, and a location picker per playlist. Fixes the
+    Download selected button and the progressive preview on the main branch.
+
+ -- Mohamed Nasser <mohamed.bn.nasser2001@gmail.com>  Tue, 01 Dec 2026 14:15:00 +0200
+
 tuneget (1.2.1-0ubuntu1) noble; urgency=medium
 
   * Tuneget+ 1.2.1: a second launch now opens the running app's window
