@@ -63,7 +63,10 @@ _PERSISTENT_SETTINGS = ("cookies_file", "cookies_browser", "ratelimit", "embed",
 
 
 def default_dir():
-    d = os.path.join(os.path.expanduser("~"), "Downloads", "Tuneget+")
+    # Inside a snap, $HOME points at the snap's private dir; SNAP_REAL_HOME is the
+    # user's real home, so downloads land in the real Downloads folder.
+    home = os.environ.get("SNAP_REAL_HOME") or os.path.expanduser("~")
+    d = os.path.join(home, "Downloads", "Tuneget+")
     os.makedirs(d, exist_ok=True)
     return d
 
