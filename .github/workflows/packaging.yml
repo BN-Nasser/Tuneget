@@ -21,7 +21,7 @@ jobs:
           dpkg-buildpackage -us -uc -b
       - name: Install and smoke test
         run: |
-          sudo apt-get install -y ../tuneget_1.2.0-0ubuntu1_amd64.deb
+          sudo apt-get install -y ../tuneget_1.2.1-0ubuntu1_amd64.deb
           tuneget+ --version
           setsid tuneget+ ui --no-open --port 8765 & echo $! > /tmp/tg.pid
           sleep 5
@@ -50,6 +50,32 @@ jobs:
         with:
           name: window-deb
           path: /tmp/window.png
+      - name: Second launch reuses the running instance (no Errno 98)
+        run: |
+          setsid tuneget+ ui --no-open --port 8765 > /tmp/first.log 2>&1 & echo $! > /tmp/tg1.pid
+          sleep 4
+          xvfb-run -a bash -c '
+            PYTHONUNBUFFERED=1 QTWEBENGINE_DISABLE_SANDBOX=1 tuneget+ ui --port 8765 > /tmp/second.log 2>&1 &
+            P=$!
+            sleep 12
+            xdotool search --name Tuneget >/dev/null && echo SECOND_WINDOW_UP || echo NO_SECOND_WINDOW
+            kill -TERM $P 2>/dev/null
+            for i in $(seq 1 10); do kill -0 $P 2>/dev/null || break; sleep 1; done
+            kill -0 $P 2>/dev/null && echo SECOND_STILL_RUNNING || echo second_exited
+          '
+          grep -i "already running" /tmp/second.log
+          curl -fsS http://127.0.0.1:8765/ >/dev/null && echo FIRST_STILL_UP
+          kill "$(cat /tmp/tg1.pid)" 2>/dev/null || true
+      - name: Busy port falls back to a free port (no Errno 98)
+        run: |
+          python3 -m http.server 8766 >/dev/null 2>&1 & D=$!
+          sleep 1
+          setsid env PYTHONUNBUFFERED=1 tuneget+ ui --no-open --port 8766 > /tmp/fallback.log 2>&1 & T2=$!
+          sleep 4
+          grep -i "in use by another program" /tmp/fallback.log
+          NEWPORT=$(grep -o "using port [0-9]*" /tmp/fallback.log | grep -o "[0-9]*")
+          curl -fsS "http://127.0.0.1:$NEWPORT/" >/dev/null && echo FALLBACK_PORT_SERVING
+          kill $D $T2 2>/dev/null || true
       - name: Collect deb
         run: cp ../tuneget_*.deb .
       - name: Upload deb artifact
@@ -103,6 +129,43 @@ jobs:
         with:
           name: tuneget-snap
           path: "*.snap"
+
+  pip-window:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: { py: ["3.12", "3.13", "3.14"] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.py }}
+      - name: pip install (pulls PyQt6 + Qt WebEngine)
+        run: |
+          python --version
+          pip install .
+          pip show PyQt6 PyQt6-WebEngine | grep -E "Name|Version"
+      - name: Native window test under Xvfb (screenshot)
+        run: |
+          sudo apt-get install -y xvfb xdotool imagemagick libnss3 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libasound2t64 libegl1 libgl1 libdbus-1-3 libfontconfig1
+          xvfb-run -a -s "-screen 0 1280x960x24" bash -c '
+            QTWEBENGINE_DISABLE_SANDBOX=1 tuneget+ ui --port 8787 > /tmp/pip.log 2>&1 &
+            P=$!
+            sleep 15
+            echo "window search:"; xdotool search --name Tuneget
+            xdotool search --name Tuneget | head -1 | xargs -r xwininfo -id | grep -E "Width|Height"
+            import -window root /tmp/pip-window.png
+            kill -TERM $P
+            for i in $(seq 1 15); do kill -0 $P 2>/dev/null || break; sleep 1; done
+            kill -0 $P 2>/dev/null && echo STILL_RUNNING || echo exited_cleanly
+          '
+          tail -5 /tmp/pip.log
+          test -s /tmp/pip-window.png
+      - name: Upload window screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-pip-${{ matrix.py }}
+          path: /tmp/pip-window.png
 
   publish-snap:
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'

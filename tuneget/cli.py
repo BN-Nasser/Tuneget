@@ -212,8 +212,8 @@ def build_parser():
     sub.add_parser("ytdlp-update", help="check for a new yt-dlp now and install it into the app data folder (used from the next start)")
     mr = sub.add_parser("media-refresh", help="ask Jellyfin or Plex to rescan (env JELLYFIN_URL/JELLYFIN_TOKEN or PLEX_URL/PLEX_TOKEN)")
     mr.add_argument("kind", choices=["jellyfin", "plex"])
-    u = sub.add_parser("ui", help="open the graphical interface in your browser")
-    u.add_argument("--port", type=int, default=8765); u.add_argument("--no-open", action="store_true")
+    u = sub.add_parser("ui", help="open the graphical interface (its own window)")
+    u.add_argument("--port", type=int, default=8765); u.add_argument("--no-open", action="store_true"); u.add_argument("--browser", action="store_true", help="use a browser tab instead of the native window")
     return ap
 
 
@@ -297,8 +297,11 @@ def run_downloads(m, urls, mode, a, opts):
 
 
 def main(argv=None):
-    ap = build_parser()
     argv = sys.argv[1:] if argv is None else argv
+    if len(argv) == 2 and argv[0] == "--tg-window":   # internal: child process that owns the native window
+        from . import desktop
+        return desktop.window_main(argv[1])
+    ap = build_parser()
     if not argv:
         print_menu()
         if sys.stdin.isatty() and sys.stdout.isatty():
@@ -323,7 +326,7 @@ def main(argv=None):
 def dispatch(a):
     if a.cmd == "ui":
         from .server import serve
-        return serve(a.port, not a.no_open)
+        return serve(a.port, not a.no_open, allow_browser=a.browser)
     core.load_settings(core.Store())  # persisted settings first, CLI flags override below
     apply_settings(a)
     if a.cmd == "selftest":
