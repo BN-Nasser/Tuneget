@@ -5,6 +5,12 @@ tuneget (1.2.1-0ubuntu1) noble; urgency=medium
     used by another program, a free port is used instead of crashing; a
     missing native window is announced with the exact fix instead of a
     silent browser tab (--browser asks for the browser explicitly).
+  * pip installs now bundle ffmpeg (imageio-ffmpeg), so merging formats
+    works without a system ffmpeg.
+  * New "Retry failed" button requeues every failed download at once.
+  * Download folder can be changed on the main screen before downloading
+    (native folder picker in the app window, new-folder creation, the
+    choice is remembered); each playlist can go to its own folder.
 
  -- Mohamed Nasser <mohamed.bn.nasser2001@gmail.com>  Tue, 01 Dec 2026 13:00:00 +0200
 
