@@ -1,9 +1,9 @@
 {
-  "version": "1.2.1",
+  "version": "1.2.2",
   "released": "2026-12-01",
-  "notes": "1.2.1: a second launch reuses the running app (no Address already in use), always a native window with no silent browser tab, ffmpeg bundled for pip installs, Retry failed button, download folder picker with New folder, premium preview with cover and every video selectable. 1.2.0: opens as a real desktop program with its own window, icon and taskbar entry (no browser tab); closing the window stops the app cleanly. 1.1.0: yt-dlp auto-update, fewer bot-checks, SponsorBlock fixed on desktop, command templates, chapter cutting, remux/recode, subtitle options, view and age filters, cookies import, system theme, local web UI security fix.",
+  "notes": "1.2.2: closing the window now quits Tuneget+ completely (no leftover process, so Snap and App Center can update it; asks first if downloads are running), the window groups under the Tuneget+ icon in the dock, Preview Download selected works, and each playlist can go in its own folder with its own name and location. 1.2.1: a second launch reuses the running app (no Address already in use), always a native window with no silent browser tab, ffmpeg bundled for pip installs, Retry failed button, download folder picker with New folder, premium preview with cover and every video selectable. 1.2.0: opens as a real desktop program with its own window, icon and taskbar entry (no browser tab); closing the window stops the app cleanly. 1.1.0: yt-dlp auto-update, fewer bot-checks, SponsorBlock fixed on desktop, command templates, chapter cutting, remux/recode, subtitle options, view and age filters, cookies import, system theme, local web UI security fix.",
   "windows_url": "https://github.com/BN-Nasser/TunegetPlus/releases/latest/download/tuneget+.exe",
   "linux_url": "https://github.com/BN-Nasser/TunegetPlus/releases/latest/download/tuneget+",
-  "android_url": "https://github.com/BN-Nasser/TunegetPlus/releases/download/v1.2.1/app-release.apk",
-  "android_version": "1.2.1"
+  "android_url": "https://github.com/BN-Nasser/TunegetPlus/releases/download/v1.2.2/app-release.apk",
+  "android_version": "1.2.2"
 }
