@@ -328,10 +328,30 @@ def preview(urls):
     def one(u):
         try:
             r = analyze(u)
+            entries = []
+            for e in r.get("entries", [])[:200]:
+                vid = e.get("id")
+                url = e.get("url") or e.get("webpage_url") or e.get("ie_url")
+                if url and not url.startswith("http") and vid:
+                    url = "https://www.youtube.com/watch?v=" + vid
+                if not url and vid:
+                    url = "https://www.youtube.com/watch?v=" + vid
+                th = e.get("thumbnail")
+                if not th:
+                    ths = e.get("thumbnails") or []
+                    th = ths[-1].get("url") if ths else None
+                if not th and vid:
+                    th = f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg"
+                entries.append({"title": e.get("title"), "url": url, "id": vid,
+                                "thumbnail": th, "duration": e.get("duration")})
+            if r["kind"] == "video" and not entries:
+                entries = [{"title": r["title"], "url": u, "id": None,
+                            "thumbnail": r.get("thumbnail"), "duration": r.get("duration")}]
             return {"url": u, "kind": r["kind"], "title": r["title"], "count": r["count"],
                     "duration": r.get("duration"), "chapters": r.get("chapters", []),
-                    "entries": [e.get("title") for e in r.get("entries", [])][:5],
-                    "items": r.get("entries", [])[:200], "thumbnail": r.get("thumbnail"), "uploader": r.get("uploader"),
+                    "entries": entries,
+                    "thumbnail": r.get("thumbnail") or (entries[0]["thumbnail"] if entries else None),
+                    "uploader": r.get("uploader"),
                     "client": r.get("client")}
         except Exception as e:
             return {"url": u, "error": explain_error(e)}
