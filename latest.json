@@ -1,9 +1,9 @@
 {
-  "version": "1.1.0",
-  "released": "2026-11-30",
-  "notes": "1.1.0: yt-dlp auto-update, fewer bot-checks (proxy, PO token, client fallback, retries), SponsorBlock fixed on desktop, command templates, chapter cutting, remux/recode, subtitle options, view and age filters, cookies import, system theme, local web UI security fix.",
+  "version": "1.2.0",
+  "released": "2026-12-01",
+  "notes": "1.2.0: opens as a real desktop program with its own window, icon and taskbar entry (no browser tab); closing the window stops the app cleanly. 1.1.0: yt-dlp auto-update, fewer bot-checks, SponsorBlock fixed on desktop, command templates, chapter cutting, remux/recode, subtitle options, view and age filters, cookies import, system theme, local web UI security fix.",
   "windows_url": "https://github.com/BN-Nasser/TunegetPlus/releases/latest/download/tuneget+.exe",
   "linux_url": "https://github.com/BN-Nasser/TunegetPlus/releases/latest/download/tuneget+",
-  "android_url": "https://github.com/BN-Nasser/TunegetPlus/releases/download/v1.1.0/app-release.apk",
-  "android_version": "1.1.0"
+  "android_url": "https://github.com/BN-Nasser/TunegetPlus/releases/download/v1.2.0/app-release.apk",
+  "android_version": "1.2.0"
 }
