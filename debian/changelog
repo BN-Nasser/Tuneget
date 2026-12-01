@@ -1,6 +1,7 @@
-tuneget (1.1.0-0ubuntu1) noble; urgency=medium
+tuneget (1.2.0-0ubuntu1) noble; urgency=medium
 
-  * Initial PPA release: Tuneget+ 1.1.0 (web UI + terminal, self-contained
-    payload under /opt/tuneget).
+  * Tuneget+ 1.2.0: opens as a real desktop program (its own window, icon
+    and taskbar entry, no browser tab). Closing the window stops the local
+    server. The terminal command and every feature are unchanged.
 
- -- Mohamed Nasser <mohamed.bn.nasser2001@gmail.com>  Tue, 01 Dec 2026 10:00:00 +0200
+ -- Mohamed Nasser <mohamed.bn.nasser2001@gmail.com>  Tue, 01 Dec 2026 11:30:00 +0200

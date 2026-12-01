@@ -9,7 +9,11 @@ Rules-Requires-Root: no
 
 Package: tuneget
 Architecture: amd64
-Depends: ${shlibs:Depends}, ${misc:Depends}, ffmpeg, python3 (>= 3.12)
+Depends: ${shlibs:Depends}, ${misc:Depends}, ffmpeg, python3 (>= 3.12),
+ libnss3, libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-image0,
+ libxcb-keysyms1, libxcb-render-util0, libxcb-shape0, libxcb-xinerama0,
+ libxcomposite1, libxdamage1, libxrandr2, libxtst6, libasound2t64, libegl1,
+ libgl1, libdbus-1-3, libfontconfig1
 Recommends: aria2
 Description: YouTube and Spotify downloader with a premium app window and a full terminal
  Paste links, preview what will be fetched, queue playlists, done. Videos
