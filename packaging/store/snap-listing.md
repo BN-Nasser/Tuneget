@@ -43,7 +43,7 @@ download.
 Music and Audio (second: Utilities)
 
 ## License
-Proprietary (free to use). Mohamed confirmed: free to use, publish it.
+Proprietary (free to use). Decision relayed by main: free to use.
 
 ## Website
 https://github.com/BN-Nasser/TunegetPlus
