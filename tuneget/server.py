@@ -183,6 +183,33 @@ class H(BaseHTTPRequestHandler):
             return S(200, ST)
         if p == "/api/preview":
             return S(200, {"items": core.preview(d.get("urls") or [])})
+        if p == "/api/preview/start":
+            import uuid
+            urls = d.get("urls") or []
+            sid = uuid.uuid4().hex[:12]
+            sess = {"items": [], "total": len(urls), "finished": False}
+            PREVIEWS[sid] = sess
+            def _run():
+                from concurrent.futures import ThreadPoolExecutor, as_completed
+                try:
+                    with ThreadPoolExecutor(max_workers=4) as ex:
+                        futs = [ex.submit(core.preview, [u]) for u in urls]
+                        for f in as_completed(futs):
+                            try:
+                                item = f.result()[0]
+                            except Exception as e:
+                                item = {"url": "?", "error": str(e)}
+                            sess["items"].append(item)
+                finally:
+                    sess["finished"] = True
+            threading.Thread(target=_run, daemon=True).start()
+            return S(200, {"id": sid, "total": len(urls)})
+        if p == "/api/preview/status":
+            sess = PREVIEWS.get(d.get("id") or "")
+            if not sess:
+                return S(404, {"error": "unknown preview"})
+            return S(200, {"done": len(sess["items"]), "total": sess["total"],
+                           "finished": sess["finished"], "items": sess["items"]})
         if p == "/api/analyze":
             return S(200, core.analyze(d["url"]))
         if p == "/api/search":
@@ -206,7 +233,7 @@ class H(BaseHTTPRequestHandler):
             return S(200, {"retried": MGR.retry_failed()})
         if p == "/api/mkdir":
             base = d.get("base") or core.default_dir()
-            name = "".join(c for c in str(d.get("name") or "").strip() if c not in "/\\").strip().strip(".")
+            name = " ".join("".join(c for c in str(d.get("name") or "") if c not in '/\\<>:"|?*' and ord(c) >= 32).split()).strip(".")
             if not name:
                 return S(400, {"error": "bad folder name"})
             path = os.path.join(base, name)
@@ -293,6 +320,9 @@ def _is_tuneget_running(port):
         return False
 
 
+PREVIEWS = {}
+
+
 def serve(port=8765, open_browser=True, allow_browser=False):
     global MGR, SUBS
     try:
@@ -349,8 +379,15 @@ def serve(port=8765, open_browser=True, allow_browser=False):
         # native window closed -> stop the local server cleanly
         stop()
         server.join(timeout=5)
+        try:
+            MGR.cancel()   # stop every running and queued download
+        except Exception:
+            pass
+        from . import desktop as _d
+        _d.reap_children()   # ffmpeg, aria2c and anything else we started
         print("window closed, server stopped")
-        return 0
+        sys.stdout.flush()
+        os._exit(0)   # nothing may keep the app running after its window is gone
     # no native window available (no display or PyQt6 missing)
     if not allow_browser:
         print("run with --browser to use a browser tab instead", file=sys.stderr)

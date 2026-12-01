@@ -21,7 +21,7 @@ jobs:
           dpkg-buildpackage -us -uc -b
       - name: Install and smoke test
         run: |
-          sudo apt-get install -y ../tuneget_1.2.1-0ubuntu1_amd64.deb
+          sudo apt-get install -y ../tuneget_1.2.2-0ubuntu1_amd64.deb
           tuneget+ --version
           setsid tuneget+ ui --no-open --port 8765 & echo $! > /tmp/tg.pid
           sleep 5
@@ -45,6 +45,24 @@ jobs:
           '
           cat /tmp/win.log | tail -20
           xdotool --version >/dev/null; test -s /tmp/window.png
+      - name: Closing the window quits everything (real window manager)
+        run: |
+          sudo apt-get install -y xfwm4 wmctrl procps
+          xvfb-run -a -s "-screen 0 1280x960x24" bash -c '
+            xfwm4 --compositor=off >/dev/null 2>&1 &
+            sleep 3
+            QTWEBENGINE_DISABLE_SANDBOX=1 tuneget+ ui --port 8788 > /tmp/close.log 2>&1 &
+            P=$!
+            sleep 15
+            wmctrl -lx
+            wmctrl -F -c "Tuneget+"
+            for i in $(seq 1 20); do kill -0 $P 2>/dev/null || break; sleep 1; done
+            kill -0 $P 2>/dev/null && { echo "FAIL: app still running after window close"; exit 1; }
+            sleep 2
+            LEFT=$(ps -eo stat,args | grep -E "tuneget|QtWebEngineProcess" | grep -v -E "grep|^Z" || true)
+            [ -z "$LEFT" ] || { echo "FAIL: leftover processes:"; echo "$LEFT"; exit 1; }
+            echo "OK: window closed, no tuneget process left"
+          '
       - name: Upload window screenshot
         uses: actions/upload-artifact@v4
         with:

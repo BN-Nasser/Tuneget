@@ -16,6 +16,60 @@ _WIDTH, _HEIGHT = 1100, 860
 PICK_DIR = None  # set while a native window is up; /api/pick uses it for the folder dialog
 
 
+def descendants(pid):
+    """Pids of every process below pid (Linux /proc); empty elsewhere."""
+    kids = {}
+    try:
+        for name in os.listdir("/proc"):
+            if not name.isdigit():
+                continue
+            try:
+                with open("/proc/%s/stat" % name) as fh:
+                    rest = fh.read().rsplit(")", 1)[1].split()
+                kids.setdefault(int(rest[1]), []).append(int(name))
+            except (OSError, IndexError, ValueError):
+                continue
+    except OSError:
+        return []
+    out, todo = [], [pid]
+    while todo:
+        for k in kids.get(todo.pop(), []):
+            out.append(k)
+            todo.append(k)
+    return out
+
+
+def reap_children():
+    """Kill every process this one started (ffmpeg, aria2c, Qt helpers) so nothing outlives the app."""
+    import time
+    pids = descendants(os.getpid())
+    for sig in (signal.SIGTERM, getattr(signal, "SIGKILL", signal.SIGTERM)):
+        for p in pids:
+            try:
+                os.kill(p, sig)
+            except OSError:
+                pass
+        if sig == signal.SIGTERM:
+            time.sleep(0.3)
+    if os.name == "nt":
+        try:
+            import subprocess
+            subprocess.run(["taskkill", "/PID", str(os.getpid()), "/T", "/F"], capture_output=True, timeout=5)
+        except Exception:
+            pass
+
+
+def _active_downloads(url):
+    import json
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url + "/api/state", timeout=2) as r:
+            jobs = json.load(r).get("jobs", [])
+        return sum(1 for j in jobs if j.get("state") in ("queued", "downloading", "processing", "paused"))
+    except Exception:
+        return 0
+
+
 def _icon_path():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "icon.png")
 
@@ -31,7 +85,7 @@ def available():
 def _window(url, on_close):
     """Create the Qt window in this process and block until it is closed."""
     try:
-        from PyQt6.QtCore import QUrl
+        from PyQt6.QtCore import QUrl, Qt
         from PyQt6.QtGui import QIcon
         from PyQt6.QtWidgets import QApplication
         from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -47,11 +101,42 @@ def _window(url, on_close):
         app = QApplication.instance() or QApplication(["tuneget"])
         app.setApplicationName("tuneget")
         app.setApplicationDisplayName(APP_NAME)
-        app.setDesktopFileName("tuneget")  # maps to tuneget.desktop for the launcher icon
+        # must equal the installed .desktop file id so the dock groups the window under the Tuneget+ icon:
+        # deb installs tuneget.desktop, a snap installs <instance>_tuneget.desktop
+        snap = os.environ.get("SNAP_INSTANCE_NAME")
+        app.setDesktopFileName(snap + "_tuneget" if snap else "tuneget")
         icon = _icon_path()
         if os.path.exists(icon):
             app.setWindowIcon(QIcon(icon))
-        view = QWebEngineView()
+        state = {"dlg": None, "quitting": False}
+
+        class _Win(QWebEngineView):
+            def closeEvent(self, ev):
+                if not state["quitting"]:
+                    n = _active_downloads(url)
+                    if n:
+                        from PyQt6.QtWidgets import QMessageBox
+                        box = QMessageBox(self)
+                        box.setWindowTitle(APP_NAME)
+                        box.setIcon(QMessageBox.Icon.Question)
+                        box.setText("%d download%s still running." % (n, "" if n == 1 else "s"))
+                        box.setInformativeText("Quit anyway and stop %s?" % ("it" if n == 1 else "them"))
+                        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                        box.setDefaultButton(QMessageBox.StandardButton.No)
+                        if box.exec() != QMessageBox.StandardButton.Yes:
+                            ev.ignore()
+                            return
+                    state["quitting"] = True
+                dlg = state["dlg"]
+                if dlg is not None:
+                    try:
+                        dlg.done(0)   # a folder dialog must never keep the app alive
+                    except Exception:
+                        pass
+                ev.accept()
+                QApplication.instance().quit()
+
+        view = _Win()
         view.setWindowTitle(APP_NAME)
         if os.path.exists(icon):
             view.setWindowIcon(QIcon(icon))
@@ -63,6 +148,10 @@ def _window(url, on_close):
         if hasattr(signal, "SIGTERM"):
             signal.signal(signal.SIGTERM, lambda *a: app.quit())
         tick = QTimer(); tick.timeout.connect(lambda: None); tick.start(200)  # lets Python see signals
+        ppid0 = os.getppid()
+        watch = QTimer()
+        watch.timeout.connect(lambda: os.getppid() != ppid0 and app.quit())  # parent gone: never linger
+        watch.start(1000)
         pick_dir = os.environ.get("TG_PICK_DIR")
         if pick_dir:
             from PyQt6.QtWidgets import QFileDialog
@@ -79,9 +168,21 @@ def _window(url, on_close):
                     start = open(os.path.join(pick_dir, "start")).read().strip() or os.path.expanduser("~")
                 except OSError:
                     start = os.path.expanduser("~")
-                path = QFileDialog.getExistingDirectory(view, APP_NAME + " - choose download folder", start)
-                with open(os.path.join(pick_dir, "response"), "w") as fh:
-                    fh.write(path or "")
+                if state["dlg"] is not None:
+                    return
+                dlg = QFileDialog(view, APP_NAME + " - choose download folder", start)
+                dlg.setFileMode(QFileDialog.FileMode.Directory)
+                dlg.setOption(QFileDialog.Option.ShowDirsOnly, True)
+                dlg.setWindowModality(Qt.WindowModality.NonModal)   # the main window must stay closable
+                state["dlg"] = dlg
+
+                def _done(result, dlg=dlg):
+                    sel = dlg.selectedFiles() if result else []
+                    state["dlg"] = None
+                    with open(os.path.join(pick_dir, "response"), "w") as fh:
+                        fh.write(sel[0] if sel else "")
+                dlg.finished.connect(_done)
+                dlg.show(); dlg.raise_(); dlg.activateWindow()
             tick.timeout.connect(_poll_pick)
         view.load(QUrl(url))
         view.show()
@@ -92,8 +193,17 @@ def _window(url, on_close):
 
 
 def window_main(url):
-    """Entry point of the child process that owns the Qt window."""
-    return 0 if _window(url, lambda: None) else 3
+    """Entry point of the child process that owns the Qt window.
+
+    Exits hard once the window is closed: Qt WebEngine teardown at interpreter
+    shutdown can hang, which would leave a windowless process running."""
+    rc = 0 if _window(url, lambda: None) else 3
+    try:
+        reap_children()
+        sys.stdout.flush()
+        sys.stderr.flush()
+    finally:
+        os._exit(rc)
 
 
 def run(url, on_close):
