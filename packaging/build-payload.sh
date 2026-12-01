@@ -7,7 +7,7 @@ rm -rf payload
 python3 -m pip install --quiet --no-cache-dir --only-binary=:all: \
   --python-version 3.12 --implementation cp --abi cp312 \
   --platform manylinux_2_17_x86_64 \
-  --target payload/lib "yt-dlp>=2025.1.1" "spotdl>=4.2.0"
+  --target payload/lib "yt-dlp>=2025.1.1" "spotdl>=4.2.0" "PyQt6>=6.6" "PyQt6-WebEngine>=6.6"
 cp -r tuneget payload/lib/tuneget
 cat > "payload/tuneget+" <<'LAUNCHER'
 #!/bin/sh
