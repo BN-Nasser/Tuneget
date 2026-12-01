@@ -5,4 +5,7 @@ Comment=Download YouTube and Spotify, premium and simple
 Exec=tuneget+ ui
 Icon=tuneget
 Terminal=false
+StartupWMClass=tuneget
+StartupNotify=true
+Keywords=youtube;spotify;downloader;music;video;
 Categories=AudioVideo;Network;

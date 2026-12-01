@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Builds the self-contained payload tree that the deb installs to /opt/tuneget.
+# The Qt window comes from the python3-pyqt6 deb packages (a deb Depends), so Qt is not bundled here.
 # Wheels are pinned to noble's Python 3.12 on x86_64 so this works on any host.
 set -euo pipefail
 cd "$(dirname "$0")/.."
