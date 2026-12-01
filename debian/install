@@ -1,0 +1,4 @@
+payload/lib opt/tuneget/
+payload/tuneget+ opt/tuneget/
+packaging/debian/tuneget.desktop usr/share/applications/
+packaging/debian/tuneget.png usr/share/icons/hicolor/512x512/apps/

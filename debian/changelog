@@ -1,0 +1,6 @@
+tuneget (1.1.0-0ubuntu1) noble; urgency=medium
+
+  * Initial PPA release: Tuneget+ 1.1.0 (web UI + terminal, self-contained
+    payload under /opt/tuneget).
+
+ -- Mohamed Nasser <mohamed.bn.nasser2001@gmail.com>  Tue, 01 Dec 2026 10:00:00 +0200

@@ -1,0 +1,16 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: tuneget
+Source: https://github.com/BN-Nasser/TunegetPlus
+
+Files: *
+Copyright: 2026 Mohamed Nasser
+License: Tuneget-Personal
+ Personal project shared as is, without promise or warranty and without
+ support. Free for personal use.
+
+Files: payload/lib/*
+Copyright: the respective upstream authors
+License: various
+ The bundled Python packages keep their own upstream licenses (yt-dlp:
+ Unlicense; spotdl: MIT; and their dependencies as recorded in each
+ package's metadata under /opt/tuneget/lib/).
