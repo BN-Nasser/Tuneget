@@ -82,7 +82,7 @@ def error_dialog_main(msg):
         return 1
 
 
-def show_failure(msg):
+def show_failure(msg, dialog=True):
     """Never fail silently: print, keep a log, and when no terminal is attached
     (launched from the icon) show a dialog or a notification."""
     import subprocess
@@ -95,6 +95,20 @@ def show_failure(msg):
             fh.write("%s  %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
     except OSError:
         pass
+    try:
+        if LAST_FAILURE:
+            with open(os.path.join(os.path.expanduser("~"), ".tuneget", "last-error.log"), "a") as fh:
+                fh.write("  window attempts:\n    " + "\n    ".join(LAST_FAILURE) + "\n")
+    except OSError:
+        pass
+    if not dialog:
+        try:
+            import shutil
+            if shutil.which("notify-send"):
+                subprocess.Popen(["notify-send", APP_NAME, msg], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+        return
     try:
         if sys.stderr.isatty() or sys.stdin.isatty():
             return
@@ -253,40 +267,70 @@ def window_main(url):
         os._exit(rc)
 
 
-def run(url, on_close):
-    """Open url in a native window and block until the window is closed.
+def _variants():
+    """Environment variants tried in order until a native window stays up.
 
-    The window lives in a child process: Qt aborts the whole process when a
-    platform library is missing, and that must not take the app down. When
-    the child dies early (no display, missing Qt libs) this returns False so
-    the caller opens the page in the browser instead. on_close is called
-    when the window has closed.
-    """
+    On a Wayland session the Qt Wayland plugin can fail inside a snap or with an odd
+    compositor; XWayland (xcb) nearly always works, and software rendering covers
+    machines whose GPU stack (GBM / Vulkan / DRI) cannot be used."""
+    base_flags = "--no-sandbox --disable-dev-shm-usage"
+    gpu_off = base_flags + " --disable-gpu --disable-vulkan"
+    soft = {"QT_QUICK_BACKEND": "software", "LIBGL_ALWAYS_SOFTWARE": "1", "QT_XCB_GL_INTEGRATION": "none"}
+    has_x = bool(os.environ.get("DISPLAY"))
+    has_wl = bool(os.environ.get("WAYLAND_DISPLAY"))
+    out = []
+    if has_x:
+        out.append(("xcb", {"QT_QPA_PLATFORM": "xcb", "QTWEBENGINE_CHROMIUM_FLAGS": gpu_off}))
+    if has_wl:
+        out.append(("wayland", {"QT_QPA_PLATFORM": "wayland", "QTWEBENGINE_CHROMIUM_FLAGS": gpu_off}))
+    if has_x:
+        out.append(("xcb, software rendering", dict(soft, QT_QPA_PLATFORM="xcb", QTWEBENGINE_CHROMIUM_FLAGS=gpu_off)))
+    if has_wl:
+        out.append(("wayland, software rendering", dict(soft, QT_QPA_PLATFORM="wayland", QTWEBENGINE_CHROMIUM_FLAGS=gpu_off)))
+    out.append(("automatic, software rendering", dict(soft, QTWEBENGINE_CHROMIUM_FLAGS=gpu_off)))
+    return out
+
+
+LAST_FAILURE = []   # tail of the stderr of the last failed window attempts, for the error log
+
+
+def _attempt(url, env_extra, label):
+    """Start one window child. Returns 'closed' (window ran and was closed), 'stopped' (we were
+    told to stop) or 'failed' (child died early: try the next variant)."""
     import subprocess
-    import sys
-    import tempfile
+    import threading
     import time
-    global PICK_DIR
-    PICK_DIR = tempfile.mkdtemp(prefix="tuneget-pick-")
     env = dict(os.environ, TG_PICK_DIR=PICK_DIR)
+    env.update(env_extra)
     if getattr(sys, "frozen", False):
         cmd = [sys.executable, "--tg-window", url]
     else:
         cmd = [sys.executable, "-m", "tuneget", "--tg-window", url]
-    import signal
     started = time.time()
-    stopping = []
-    try:
-        child = subprocess.Popen(cmd, env=env)
+    tail = []
+    child = subprocess.Popen(cmd, env=env, stderr=subprocess.PIPE, text=True, errors="replace")
 
-        def _stop(*_a):
-            stopping.append(1)
-            try:
-                child.terminate()
-            except Exception:
-                pass
-        if hasattr(signal, "SIGTERM"):
+    def _pump():
+        for line in child.stderr:
+            sys.stderr.write(line)
+            tail.append(line.rstrip())
+            del tail[:-25]
+    t = threading.Thread(target=_pump, daemon=True)
+    t.start()
+    stopping = []
+
+    def _stop(*_a):
+        stopping.append(1)
+        try:
+            child.terminate()
+        except Exception:
+            pass
+    if hasattr(signal, "SIGTERM"):
+        try:
             signal.signal(signal.SIGTERM, _stop)
+        except ValueError:
+            pass
+    try:
         child.wait()
     except KeyboardInterrupt:
         try:
@@ -294,14 +338,41 @@ def run(url, on_close):
             child.wait(timeout=5)
         except Exception:
             pass
-        on_close()
-        return True
-    except Exception:
-        return False
+        return "stopped"
+    t.join(timeout=2)
     if stopping:
+        return "stopped"
+    if child.returncode != 0 and time.time() - started < 25:
+        LAST_FAILURE.append("[%s] " % label + " | ".join(l for l in tail if l)[-600:])
+        return "failed"
+    return "closed"
+
+
+def run(url, on_close):
+    """Open url in a native window and block until the window is closed.
+
+    The window lives in a child process: Qt aborts the whole process when a
+    platform library is missing, and that must not take the app down. Several
+    environment variants are tried (xcb, wayland, software rendering). When
+    none works this returns False so the caller can open the page in the
+    browser instead. on_close is called when the window has closed.
+    """
+    import tempfile
+    global PICK_DIR
+    PICK_DIR = tempfile.mkdtemp(prefix="tuneget-pick-")
+    del LAST_FAILURE[:]
+    try:
+        variants = _variants()
+        for n, (label, extra) in enumerate(variants):
+            if n:
+                print("Tuneget+: window attempt %d failed, trying %s ..." % (n, label), file=sys.stderr)
+            res = _attempt(url, extra, label)
+            if res in ("closed", "stopped"):
+                on_close()
+                return True
+    except KeyboardInterrupt:
         on_close()
         return True
-    if child.returncode != 0 and time.time() - started < 20:
-        return False
-    on_close()
-    return True
+    except Exception as e:
+        LAST_FAILURE.append("launcher error: %s" % e)
+    return False
