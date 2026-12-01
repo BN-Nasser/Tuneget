@@ -25,12 +25,8 @@ def available():
         return False
 
 
-def run(url, on_close):
-    """Open url in a native window and block until the window is closed.
-
-    on_close is called when the window closes. Returns False when no
-    native window could be created, so the caller can use the browser.
-    """
+def _window(url, on_close):
+    """Create the Qt window in this process and block until it is closed."""
     try:
         from PyQt6.QtCore import QUrl
         from PyQt6.QtGui import QIcon
@@ -64,3 +60,58 @@ def run(url, on_close):
         return True
     except Exception:
         return False
+
+
+def window_main(url):
+    """Entry point of the child process that owns the Qt window."""
+    return 0 if _window(url, lambda: None) else 3
+
+
+def run(url, on_close):
+    """Open url in a native window and block until the window is closed.
+
+    The window lives in a child process: Qt aborts the whole process when a
+    platform library is missing, and that must not take the app down. When
+    the child dies early (no display, missing Qt libs) this returns False so
+    the caller opens the page in the browser instead. on_close is called
+    when the window has closed.
+    """
+    import subprocess
+    import sys
+    import time
+    if getattr(sys, "frozen", False):
+        cmd = [sys.executable, "--tg-window", url]
+    else:
+        cmd = [sys.executable, "-m", "tuneget", "--tg-window", url]
+    import signal
+    started = time.time()
+    stopping = []
+    try:
+        child = subprocess.Popen(cmd)
+
+        def _stop(*_a):
+            stopping.append(1)
+            try:
+                child.terminate()
+            except Exception:
+                pass
+        if hasattr(signal, "SIGTERM"):
+            signal.signal(signal.SIGTERM, _stop)
+        child.wait()
+    except KeyboardInterrupt:
+        try:
+            child.terminate()
+            child.wait(timeout=5)
+        except Exception:
+            pass
+        on_close()
+        return True
+    except Exception:
+        return False
+    if stopping:
+        on_close()
+        return True
+    if child.returncode != 0 and time.time() - started < 20:
+        return False
+    on_close()
+    return True
