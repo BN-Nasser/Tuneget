@@ -341,7 +341,7 @@ def serve(port=8765, open_browser=True, allow_browser=False):
                 if allow_browser:
                     open_window(url)
                     return 0
-                print("no native window here and --browser was not given", file=sys.stderr)
+                desktop.show_failure("Tuneget+ could not open its window (no display or Qt WebEngine failed to load). Run it from a terminal to see the reason, or use --browser.")
                 return 2
             return 0
         # another program owns the port: take a free one instead of crashing
@@ -390,7 +390,7 @@ def serve(port=8765, open_browser=True, allow_browser=False):
         os._exit(0)   # nothing may keep the app running after its window is gone
     # no native window available (no display or PyQt6 missing)
     if not allow_browser:
-        print("run with --browser to use a browser tab instead", file=sys.stderr)
+        desktop.show_failure("Tuneget+ could not open its window (no display or Qt WebEngine failed to load). Run it from a terminal to see the reason, or use --browser.")
         stop()
         server.join(timeout=5)
         return 2

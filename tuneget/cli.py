@@ -301,6 +301,9 @@ def main(argv=None):
     if len(argv) == 2 and argv[0] == "--tg-window":   # internal: child process that owns the native window
         from . import desktop
         return desktop.window_main(argv[1])
+    if len(argv) == 2 and argv[0] == "--tg-error":    # internal: small error dialog for icon launches
+        from . import desktop
+        return desktop.error_dialog_main(argv[1])
     ap = build_parser()
     if not argv:
         print_menu()
