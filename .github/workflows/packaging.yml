@@ -1,0 +1,77 @@
+name: packaging
+on:
+  push:
+    branches: ["packaging/**"]
+  workflow_dispatch:
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y debhelper devscripts build-essential python3-pip curl
+      - name: Build payload
+        run: bash packaging/build-payload.sh
+      - name: Build deb
+        run: |
+          chmod +x debian/rules
+          dpkg-buildpackage -us -uc -b
+      - name: Install and smoke test
+        run: |
+          sudo apt-get install -y ../tuneget_1.1.0-0ubuntu1_amd64.deb
+          tuneget+ --version
+          setsid tuneget+ ui --no-open --port 8765 & echo $! > /tmp/tg.pid
+          sleep 5
+          curl -fsS http://127.0.0.1:8765/ | head -c 120
+          echo
+          kill "$(cat /tmp/tg.pid)" || true
+      - name: Upload deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tuneget-deb
+          path: ../*.deb
+
+  snap:
+    runs-on: ubuntu-24.04
+    outputs:
+      snap-file: ${{ steps.build.outputs.snap }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build snap
+        id: build
+        uses: snapcore/action-build@v1
+      - name: Install and smoke test
+        run: |
+          sudo snap install --dangerous "${{ steps.build.outputs.snap }}"
+          tuneget.cli --version
+          setsid tuneget.cli ui --no-open --port 8765 & echo $! > /tmp/tg.pid
+          sleep 6
+          curl -fsS http://127.0.0.1:8765/ | head -c 120
+          echo
+          kill "$(cat /tmp/tg.pid)" || true
+      - name: Upload snap artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tuneget-snap
+          path: "*.snap"
+
+  publish-snap:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: snap
+    runs-on: ubuntu-24.04
+    env:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tuneget-snap
+      - name: Publish to Snap Store (stable)
+        if: ${{ env.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+        uses: snapcore/action-publish@v1
+        with:
+          store_login: ${{ env.SNAPCRAFT_STORE_CREDENTIALS }}
+          snap: ${{ needs.snap.outputs.snap-file }}
+          release: stable
