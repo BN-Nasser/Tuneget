@@ -70,6 +70,50 @@ def _active_downloads(url):
         return 0
 
 
+def error_dialog_main(msg):
+    """Child process: show msg in a small native dialog (QtWidgets only, no WebEngine)."""
+    try:
+        from PyQt6.QtWidgets import QApplication, QMessageBox
+        app = QApplication.instance() or QApplication(["tuneget"])
+        app.setApplicationName("tuneget")
+        QMessageBox.critical(None, APP_NAME, msg)
+        return 0
+    except Exception:
+        return 1
+
+
+def show_failure(msg):
+    """Never fail silently: print, keep a log, and when no terminal is attached
+    (launched from the icon) show a dialog or a notification."""
+    import subprocess
+    print(msg, file=sys.stderr)
+    try:
+        d = os.path.join(os.path.expanduser("~"), ".tuneget")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "last-error.log"), "a") as fh:
+            import time
+            fh.write("%s  %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
+    except OSError:
+        pass
+    try:
+        if sys.stderr.isatty() or sys.stdin.isatty():
+            return
+    except Exception:
+        pass
+    text = msg + "\n\nDetails are saved in ~/.tuneget/last-error.log"
+    if getattr(sys, "frozen", False):
+        base = [sys.executable, "--tg-error", text]
+    else:
+        base = [sys.executable, "-m", "tuneget", "--tg-error", text]
+    for cmd in (base, ["zenity", "--error", "--title", APP_NAME, "--text", text],
+                ["notify-send", APP_NAME, text], ["xmessage", text]):
+        try:
+            if subprocess.run(cmd, timeout=120, capture_output=True).returncode == 0:
+                return
+        except Exception:
+            continue
+
+
 def _icon_path():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "icon.png")
 
@@ -89,10 +133,13 @@ def _window(url, on_close):
         from PyQt6.QtGui import QIcon
         from PyQt6.QtWidgets import QApplication
         from PyQt6.QtWebEngineWidgets import QWebEngineView
-    except ImportError:
-        print("no native window: PyQt6 / Qt WebEngine is not installed.", file=sys.stderr)
-        print("fix it with:  pip install -U tuneget   (pulls PyQt6 and PyQt6-WebEngine)", file=sys.stderr)
-        print("on Ubuntu the deb or snap already has the window built in:  sudo apt install tuneget  or  sudo snap install tuneget", file=sys.stderr)
+    except ImportError as e:
+        print("no native window: PyQt6 / Qt WebEngine could not be loaded (%s)." % e, file=sys.stderr)
+        if os.environ.get("SNAP"):
+            print("this is a packaging fault in the snap; please report it: https://github.com/BN-Nasser/TunegetPlus/issues", file=sys.stderr)
+        else:
+            print("fix it with:  pip install -U tuneget   (pulls PyQt6 and PyQt6-WebEngine)", file=sys.stderr)
+            print("on Ubuntu the deb or snap already has the window built in:  sudo apt install tuneget  or  sudo snap install tuneget", file=sys.stderr)
         return False
     except Exception as e:
         print(f"no native window ({e}); run with --browser to use the browser instead", file=sys.stderr)
