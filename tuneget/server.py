@@ -250,13 +250,51 @@ class H(BaseHTTPRequestHandler):
 ST = {"running": False, "results": [], "current": ""}
 
 
-def serve(port=8765, open_browser=True):
+def _is_tuneget_running(port):
+    """True when a Tuneget+ server already answers on 127.0.0.1:port."""
+    try:
+        import urllib.request
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/config", timeout=2) as r:
+            cfg = json.loads(r.read(65536))
+        return cfg.get("app") == APP_NAME
+    except Exception:
+        return False
+
+
+def serve(port=8765, open_browser=True, allow_browser=False):
     global MGR, SUBS
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", port), H)  # local only
+    except OSError as e:
+        if e.errno != 98:  # address already in use
+            raise
+        url = f"http://127.0.0.1:{port}"
+        if _is_tuneget_running(port):
+            # Never crash on a second launch: reuse the running instance.
+            print(f"{APP_NAME} is already running at {url}; opening its window.")
+            if open_browser:
+                from . import desktop
+                if desktop.run(url, lambda: None):   # the other server stays alive
+                    return 0
+                if allow_browser:
+                    open_window(url)
+                    return 0
+                print("no native window here and --browser was not given", file=sys.stderr)
+                return 2
+            return 0
+        # another program owns the port: take a free one instead of crashing
+        import socket
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        free = s.getsockname()[1]
+        s.close()
+        print(f"port {port} is in use by another program; using port {free} instead")
+        port = free
+        srv = ThreadingHTTPServer(("127.0.0.1", port), H)
     core.load_settings(core.Store())
     MGR = core.Manager()
     SUBS = core.Subscriptions(MGR)
     ytdlp_live.start_background()
-    srv = ThreadingHTTPServer(("127.0.0.1", port), H)  # local only
     url = f"http://127.0.0.1:{port}"
     print(f"{APP_NAME} running at {url}  (Ctrl+C to stop)")
     if not open_browser:
@@ -281,7 +319,12 @@ def serve(port=8765, open_browser=True):
         server.join(timeout=5)
         print("window closed, server stopped")
         return 0
-    # no native window available (no display or PyQt6 missing): use the browser
+    # no native window available (no display or PyQt6 missing)
+    if not allow_browser:
+        print("run with --browser to use a browser tab instead", file=sys.stderr)
+        stop()
+        server.join(timeout=5)
+        return 2
     threading.Timer(0.1, lambda: open_window(url)).start()
     try:
         while not done.is_set():

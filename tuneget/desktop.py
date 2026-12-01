@@ -7,6 +7,7 @@ return False so the caller falls back to opening the page in the browser.
 """
 import os
 import signal
+import sys
 
 from . import APP_NAME
 
@@ -32,7 +33,13 @@ def _window(url, on_close):
         from PyQt6.QtGui import QIcon
         from PyQt6.QtWidgets import QApplication
         from PyQt6.QtWebEngineWidgets import QWebEngineView
-    except Exception:
+    except ImportError:
+        print("no native window: PyQt6 / Qt WebEngine is not installed.", file=sys.stderr)
+        print("fix it with:  pip install -U tuneget   (pulls PyQt6 and PyQt6-WebEngine)", file=sys.stderr)
+        print("on Ubuntu the deb or snap already has the window built in:  sudo apt install tuneget  or  sudo snap install tuneget", file=sys.stderr)
+        return False
+    except Exception as e:
+        print(f"no native window ({e}); run with --browser to use the browser instead", file=sys.stderr)
         return False
     try:
         app = QApplication.instance() or QApplication(["tuneget"])
