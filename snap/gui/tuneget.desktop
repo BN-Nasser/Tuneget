@@ -1,8 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Tuneget+
-Comment=Download YouTube and Spotify, premium and simple
+Comment=Free YouTube and Spotify downloader
 Exec=tuneget
-Icon=${SNAP}/meta/gui/icon.png
+Icon=${SNAP}/meta/gui/tuneget.png
 Terminal=false
 Categories=AudioVideo;Network;
+StartupWMClass=tuneget
