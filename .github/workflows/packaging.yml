@@ -117,7 +117,11 @@ jobs:
             sudo snap install lxd --channel=5.21/stable && break
             echo "snap store not ready, retry $i"; sleep 30
           done
-          snap list lxd
+          for i in 1 2 3 4 5 6 7 8; do
+            sudo snap install --classic snapcraft && break
+            echo "snapcraft download failed, retry $i"; sleep 30
+          done
+          snap list lxd snapcraft
       - name: Build snap
         id: build
         uses: snapcore/action-build@v1
