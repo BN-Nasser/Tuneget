@@ -1,6 +1,11 @@
 <!doctype html><html lang="en" data-theme="dark"><head><link rel="icon" type="image/png" href="/icon.png"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>__APP__</title>
 <style>
+.sk{border-radius:10px;background:linear-gradient(90deg,rgba(128,128,128,.14) 25%,rgba(128,128,128,.30) 50%,rgba(128,128,128,.14) 75%);background-size:200% 100%;animation:shm 1.1s infinite}
+@keyframes shm{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.pvth{width:64px;height:40px;border-radius:8px;object-fit:cover;background:rgba(128,128,128,.2);flex:none}
+.pvck{width:18px;height:18px;accent-color:#6c5ce7;flex:none}
+
 :root{--bg:#0b0d14;--card:#141826;--card2:#1b2133;--in:#0d111c;--line:#262d44;--tx:#eef1fa;--mut:#8b94b2;--a:#7c5cff;--b:#22d3ee;--ok:#34d399;--err:#fb7185;--sp:#1db954;--g1:#241a52;--g2:#0e3a4a}
 [data-theme=light]{--cd:#d1fae5;--cdt:#047857;--ce:#ffe4e6;--ceT:#be123c;--cp:#fef3c7;--cpt:#92400e;--cx:#ede9fe;--cxt:#5b21b6;--bg:#f3f5fb;--card:#fff;--card2:#eef1f9;--in:#f6f8fd;--line:#dde2f0;--tx:#161a2c;--mut:#6a7391;--g1:#e1daff;--g2:#d3f3fb}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 500px at 15% -10%,var(--g1) 0,transparent 60%),radial-gradient(800px 500px at 100% 0,var(--g2) 0,transparent 55%),var(--bg);background-attachment:fixed;color:var(--tx);font:15px/1.5 Inter,Segoe UI,system-ui,sans-serif;min-height:100vh}
@@ -164,15 +169,31 @@ function showPeek(c){let m=$('pk');if(!m){m=document.createElement('div');m.id='
 function closePeek(){const m=$('pk');if(m){m.classList.remove('on');setTimeout(()=>m.remove(),250)}}
 document.addEventListener('keydown',e=>{if(e.key=='Escape')closePeek()});
 document.addEventListener('input',e=>{if(e.target&&e.target.id=='urls')lrSched()});
-let PV=[];
+let PV=[],PVCK={},PVT=0;
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key=='Enter'&&e.target&&e.target.id=='urls'&&cur=='link'){e.preventDefault();preview()}});
 document.addEventListener('dragover',e=>{if(e.target&&e.target.id=='urls')e.preventDefault()});
 document.addEventListener('drop',async e=>{const t=e.target;if(!t||t.id!='urls')return;e.preventDefault();const f=e.dataTransfer.files&&e.dataTransfer.files[0];let x=f?await f.text():e.dataTransfer.getData('text');x=x.split(/\r?\n/).filter(l=>l.trim()&&!l.trim().startsWith('#')).join('\n');if(x)t.value=(t.value.trim()?t.value.trim()+'\n':'')+x+'\n'});
-async function preview(){const u=links();if(!u.length)return;$('msg').className='msg';$('msg').textContent='Reading '+u.length+' link(s)...';
- const r=await post('/api/preview',{urls:u});if(r.error){$('msg').textContent=r.error;return}$('msg').textContent='';PV=r.items;drawPV()}
-function drawPV(){const ok=PV.filter(x=>!x.error);const tot=ok.reduce((a,x)=>a+(x.count||1),0);
- $('an').innerHTML=`<div class="item" style="margin-top:12px"><b>Preview: ${PV.length} link(s), ${tot} item(s) to download</b>`+PV.map((x,i)=>`<div class="row" style="margin-top:8px"><div style="flex:1"><div>${x.error?'<span style="color:#e5484d">Cannot read</span> ':''}<b>${esc(x.title||x.url)}</b></div><div class="grp">${x.error?esc(x.error):(x.kind+(x.kind!='video'?' · '+x.count+' items':'')+(x.duration?' · '+fmtT(x.duration):'')+(x.chapters&&x.chapters.length?' · '+x.chapters.length+' chapters':''))}</div>${x.chapters&&x.chapters.length?'<div class="hint">'+x.chapters.slice(0,8).map(c=>fmtT(c.start)+' '+esc(c.title)).join(' · ')+(x.chapters.length>8?' ...':'')+'</div>':''}</div><button class="go sec" onclick="PV.splice(${i},1);drawPV()">Remove</button></div>`).join('')+`<div class="row" style="margin-top:12px"><button class="go" style="margin-left:auto" onclick="dlPV()">Download ${tot} item(s)</button></div></div>`}
-async function dlPV(){const u=PV.filter(x=>!x.error).map(x=>x.url);if(!u.length)return;const r=await addUrls(u,{});if(r.added&&r.added.length){$('urls').value='';$('an').innerHTML='';PV=[]}}
+async function preview(){const u=links();if(!u.length)return;$('msg').className='msg';$('msg').textContent='';
+ PV=[];PVCK={};const r=await post('/api/preview/start',{urls:u});if(r.error){$('msg').textContent=r.error;return}
+ PVT=r.total;drawPV();
+ const t=setInterval(async()=>{try{const st=await post('/api/preview/status',{id:r.id});PV=st.items;PVT=st.total;drawPV();if(st.finished)clearInterval(t)}catch(e){clearInterval(t)}},700);}
+
+function drawPV(){const ready=PV.length,total=PVT||ready;let allEnt=0,selEnt=0,selUrls=[];
+ const cards=PV.map((x,i)=>{
+  if(x.error)return `<div class="row" style="margin-top:8px"><div style="flex:1"><div><span style="color:#e5484d">Cannot read</span> <b>${esc(x.title||x.url)}</b></div><div class="grp">${esc(x.error)}</div></div></div>`;
+  const ents=x.entries||[];const n=ents.filter(e=>PVCK[e.url]!==false).length;allEnt+=ents.length;selEnt+=n;
+  const rows=ents.map(e=>`<label class="row" style="margin-top:4px;align-items:center;cursor:pointer"><input type="checkbox" class="pvck" ${PVCK[e.url]===false?'':'checked'} onchange="PVCK['${esc(e.url)}']=this.checked;drawPV()">${e.thumbnail?`<img class="pvth" src="${esc(e.thumbnail)}" loading="lazy">`:'<span class="pvth"></span>'}<span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(e.title||e.url)}</span>${e.duration?`<small class="grp">${fmtT(e.duration)}</small>`:''}</label>`).join('');
+  return `<div style="margin-top:10px;border:1px solid rgba(128,128,128,.25);border-radius:12px;padding:10px">
+   <div style="display:flex;gap:10px;align-items:center">${x.thumbnail?`<img src="${esc(x.thumbnail)}" style="width:96px;height:60px;object-fit:cover;border-radius:10px" loading="lazy">`:''}
+    <div style="flex:1;min-width:0"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(x.title||x.url)}</b></div><div class="grp">${x.kind}${x.kind!='video'?' · '+x.count+' items':''}${x.duration?' · '+fmtT(x.duration):''}${x.uploader?' · '+esc(x.uploader):''}</div></div>
+    <button class="go sec" onclick="pvCard(${i},true)">All</button><button class="go sec" onclick="pvCard(${i},false)">None</button></div>
+   <div>${rows}</div></div>`}).join('');
+ const skel=ready<total?Array.from({length:total-ready}).map(()=>'<div class="row sk" style="margin-top:8px;height:52px"></div>').join(''):'';
+ const head=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>${ready<total?'Scanning '+ready+' of '+total+' links...':'Preview'}</b><span class="grp">${allEnt} video(s) · ${selEnt} selected</span><span style="margin-left:auto;display:flex;gap:6px"><button class="go sec" onclick="pvSel(true)">Select all</button><button class="go sec" onclick="pvSel(false)">Deselect all</button></span></div>`;
+ const foot=ready>=total&&allEnt?`<div class="row" style="margin-top:12px"><button class="go" style="margin-left:auto" onclick="dlPV()">Download ${selEnt} selected</button></div>`:'';
+ $('an').innerHTML=`<div class="item" style="margin-top:12px">${head}${cards}${skel}${foot}</div>`}
+function pvSel(v){PV.forEach(x=>(x.entries||[]).forEach(e=>PVCK[e.url]=v));drawPV()}
+function pvCard(i,v){(PV[i].entries||[]).forEach(e=>PVCK[e.url]=v);drawPV()}
 async function addLinks(){const u=links();if(!u.length)return;const fid=$('fmt')&&$('fmt').value;const r=await addUrls(u,fid&&u.length==1?{format_id:fid}:{});if(r.added&&r.added.length){$('urls').value='';$('an')&&($('an').innerHTML='')}}
 async function analyze(){const u=links()[0];if(!u)return;$('msg').className='msg';$('msg').textContent='Analyzing...';
  const r=await post('/api/analyze',{url:u});if(r.error){$('msg').textContent=r.error;return}$('msg').textContent='';
