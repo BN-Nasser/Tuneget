@@ -259,9 +259,35 @@ def serve(port=8765, open_browser=True):
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)  # local only
     url = f"http://127.0.0.1:{port}"
     print(f"{APP_NAME} running at {url}  (Ctrl+C to stop)")
-    if open_browser:
-        threading.Timer(0.6, lambda: open_window(url)).start()
+    if not open_browser:
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        return 0
+    server = threading.Thread(target=srv.serve_forever, daemon=True)
+    done = threading.Event()
+
+    def stop():
+        if not done.is_set():
+            done.set()
+            srv.shutdown()
+
+    server.start()
+    from . import desktop
+    if desktop.run(url, stop):
+        # native window closed -> stop the local server cleanly
+        stop()
+        server.join(timeout=5)
+        print("window closed, server stopped")
+        return 0
+    # no native window available (no display or PyQt6 missing): use the browser
+    threading.Timer(0.1, lambda: open_window(url)).start()
     try:
-        srv.serve_forever()
+        while not done.is_set():
+            done.wait(0.5)
     except KeyboardInterrupt:
         pass
+    stop()
+    server.join(timeout=5)
+    return 0
