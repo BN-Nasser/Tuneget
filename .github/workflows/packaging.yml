@@ -21,7 +21,7 @@ jobs:
           dpkg-buildpackage -us -uc -b
       - name: Install and smoke test
         run: |
-          sudo apt-get install -y ../tuneget_1.2.2-0ubuntu1_amd64.deb
+          sudo apt-get install -y ../tuneget_1.2.3-0ubuntu1_amd64.deb
           tuneget+ --version
           setsid tuneget+ ui --no-open --port 8765 & echo $! > /tmp/tg.pid
           sleep 5
@@ -35,7 +35,9 @@ jobs:
             QTWEBENGINE_DISABLE_SANDBOX=1 tuneget+ ui --port 8765 > /tmp/win.log 2>&1 &
             PID=$!
             sleep 15
-            echo "--- window search:"; xdotool search --name "Tuneget" || echo "NO WINDOW"
+            echo "--- window search:"
+            if ! xdotool search --name "Tuneget" >/dev/null; then echo "FAIL: the snap opened no window"; cat /tmp/win.log; exit 1; fi
+            if grep -q "no native window" /tmp/win.log; then echo "FAIL: snap cannot load Qt WebEngine"; cat /tmp/win.log; exit 1; fi
             xdotool search --name "Tuneget" | head -1 | xargs -r xwininfo -id | head -12
             import -window root /tmp/window.png
             kill -TERM $PID
