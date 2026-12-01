@@ -22,10 +22,10 @@ source-code: https://github.com/BN-Nasser/TunegetPlus
 
 apps:
   tuneget:
-    command: bin/tuneget+ ui
+    command: bin/python3 -m tuneget ui
     plugs: [desktop, home, network, network-bind, removable-media]
   cli:
-    command: bin/tuneget+
+    command: bin/python3 -m tuneget
     plugs: [home, network, network-bind, removable-media]
 
 parts:
