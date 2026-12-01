@@ -48,7 +48,7 @@ details.adv{margin-top:12px;border:1px solid var(--line);border-radius:12px;padd
 <header><img class="logo" src="/icon.png" alt=""><div><h1>__APP__</h1><small id="ver"></small></div><div class="sp"></div><button class="ib upd" id="updb" onclick="updOpen()" title="Update available" style="display:none">⬆<i class="bdg"></i></button><button class="ib" onclick="theme()" title="Toggle theme">◐ Theme</button></header>
 <div class="nav" id="nav"></div>
 <div class="panel" id="panel"></div>
-<div class="qh"><h2>Queue</h2><span id="sum"></span><button class="ib" onclick="post('/api/clear')">Clear finished</button></div>
+<div class="qh"><h2>Queue</h2><span id="sum"></span><button class="ib" onclick="post('/api/retry-failed')">↻ Retry failed</button><button class="ib" onclick="post('/api/clear')">Clear finished</button></div>
 <div class="tot"><i id="tot"></i></div><div id="list"></div>
 </div>
 <script>
@@ -65,7 +65,8 @@ const opts=()=>`<div class="row"><div class="seg" id="modeSeg"><button data-m="v
 <select id="q" class="${mode=='video'?'':'hide'}">${cfg.video_q.map(v=>`<option value="${v}">${v=='best'?'Best quality':v+'p'}</option>`)}</select>
 <select id="af" class="${mode=='audio'?'':'hide'}" onchange="$('br').classList.toggle('hide',this.value!='mp3'||mode!='audio')">${cfg.audio_fmt.map(v=>`<option value="${v}">${v=='best'?'Original':v.toUpperCase()}</option>`)}</select>
 <select id="br" class="${mode=='audio'?'':'hide'}">${cfg.bitrates.map(v=>`<option value="${v}" ${v==192?'selected':''}>${v} kbps</option>`)}</select></div>
-<div class="row"><input class="f" id="out" value="${esc(localStorage.getItem('out')||cfg.outdir)}" onchange="localStorage.setItem('out',this.value)" placeholder="Save folder">
+<div class="row"><input class="f" id="out" value="${esc(localStorage.getItem('out')||cfg.outdir)}" onchange="saveOut(this.value)" placeholder="Save folder">
+<button class="ib" onclick="browseOut()" title="Pick a folder">Browse</button><button class="ib" onclick="newOut()" title="Create a new folder here">+ New</button>
 <input class="f" id="lim" style="max-width:150px;min-width:110px" placeholder="Limit KB/s"><input class="f" id="when" type="datetime-local" style="max-width:210px" title="Schedule (optional)"></div>
 <div class="row"><label class="chk"><input type="checkbox" id="subs"> Subtitles</label><input class="f" id="sl" style="max-width:120px;min-width:90px" value="en" title="languages, comma separated"><label class="chk"><input type="checkbox" id="chap"> Split chapters</label></div>
 <div class="row"><select id="sb" title="SponsorBlock">${selOpts(cfg.sponsorblock_modes,(cfg.settings||{}).sponsorblock||'off')}</select>
@@ -90,6 +91,9 @@ function base(urls,extra){const w=$('when').value;let ea=null;const eav=$('ea')&
  playlist_items:$('pi').value.trim()||null,min_duration:+$('mind').value||null,max_duration:+$('maxd').value||null,title_filter:$('tf').value.trim()||null,sections:sec,
  fps:+$('fps').value||null,format_sort:$('fs').value.trim()||null,video_password:$('vp').value||null,username:$('un').value||null,password:$('pw').value||null,
  sleep_interval:+$('si').value||null,write_meta:$('wm').checked,extra_args:ea,date_after:$('da').value||null,date_before:$('db').value||null,max_downloads:+$('mxd').value||null,break_on_existing:$('boe').checked||null,template:$('tpl').value||null,remove_chapters:$('rch').value.trim()||null,recode_video:($('rcv').value.startsWith('recode:')?$('rcv').value.slice(7):null),remux_video:($('rcv').value.startsWith('remux:')?$('rcv').value.slice(6):null),sub_format:$('sfm').value||null,sub_auto:$('sau').checked,netrc:$('nrc').checked||null,twofactor:$('tfa').value||null,wait_for_video:+$('wfv').value||null,min_views:+$('mvw').value||null,max_age_limit:+$('mag').value||null},extra||{})}
+async function saveOut(v){localStorage.setItem('out',v);post('/api/settings',{outdir:v});}
+async function browseOut(){const r=await post('/api/pick',{start:$('out').value});if(r.folder){$('out').value=r.folder;saveOut(r.folder);}else if(r.reason=='no_window'){$('msg').textContent='The folder picker needs the app window; type the path instead.';}}
+async function newOut(){const n=prompt('New folder name (created inside the save folder):');if(!n)return;const r=await post('/api/mkdir',{base:$('out').value,name:n});if(r.folder){$('out').value=r.folder;saveOut(r.folder);}else if(r.error){$('msg').textContent=r.error;}}
 async function addUrls(urls,extra){if('Notification' in window&&Notification.permission=='default')Notification.requestPermission();$('msg').textContent='Reading links...';const r=await post('/api/add',base(urls,extra));
  $('msg').className='msg';$('msg').textContent=(r.errors||[]).map(e=>e.url+'\n  '+e.error).join('\n')+(r.skipped&&r.skipped.length?'\nAlready downloaded, skipped: '+r.skipped.length+' (use Library to remove)':'');return r}
 function render(){nav();const P=$('panel');
