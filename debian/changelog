@@ -11,6 +11,9 @@ tuneget (1.2.1-0ubuntu1) noble; urgency=medium
   * Download folder can be changed on the main screen before downloading
     (native folder picker in the app window, new-folder creation, the
     choice is remembered); each playlist can go to its own folder.
+  * Preview is now premium: cover image, every video listed with its own
+    thumbnail and checkbox (all selected by default, select all / deselect
+    all or pick individually), items stream in as links are read.
 
  -- Mohamed Nasser <mohamed.bn.nasser2001@gmail.com>  Tue, 01 Dec 2026 13:00:00 +0200
 
