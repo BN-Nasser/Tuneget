@@ -1,6 +1,6 @@
 name: tuneget
 base: core24
-version: "1.2.2"
+version: "1.2.3"
 summary: YouTube and Spotify downloader with a premium app window and a full terminal
 description: |
   Tuneget+ downloads YouTube videos and playlists and Spotify playlists.
@@ -42,6 +42,7 @@ parts:
       - aria2
       - libnss3
       - libxkbcommon-x11-0
+      - libxkbfile1
       - libxcb-cursor0
       - libxcb-icccm4
       - libxcb-image0
