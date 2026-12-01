@@ -4,8 +4,8 @@
 # First time only: sudo apt install devscripts debhelper dput python3-pip
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION=1.2.2-0ubuntu1
-UPSTREAM=1.2.2
+VERSION=1.2.3-0ubuntu1
+UPSTREAM=1.2.3
 for t in debuild dput gpg python3; do
   command -v "$t" >/dev/null || { echo "Missing tool: $t (see the header comment)"; exit 1; }
 done
