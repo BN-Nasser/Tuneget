@@ -21,7 +21,7 @@ jobs:
           dpkg-buildpackage -us -uc -b
       - name: Install and smoke test
         run: |
-          sudo apt-get install -y ../tuneget_1.2.3-0ubuntu1_amd64.deb
+          sudo apt-get install -y ../tuneget_1.2.4-0ubuntu1_amd64.deb
           tuneget+ --version
           setsid tuneget+ ui --no-open --port 8765 & echo $! > /tmp/tg.pid
           sleep 5
@@ -110,9 +110,23 @@ jobs:
       snap-file: ${{ steps.build.outputs.snap }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build snap
+      - name: Build snap (destructive mode on the runner, retries for the flaky Snap Store)
         id: build
-        uses: snapcore/action-build@v1
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            sudo snap install --classic snapcraft && break
+            echo "snapcraft install failed, retry $i"; sleep 20
+          done
+          for i in 1 2 3 4 5 6 7 8; do
+            sudo snap install core24 && break
+            echo "core24 install failed, retry $i"; sleep 20
+          done
+          for i in 1 2 3 4 5 6; do
+            sudo snapcraft pack --destructive-mode --verbosity=brief && break
+            echo "snapcraft pack failed, retry $i"; sleep 30
+          done
+          ls -la *.snap
+          echo "snap=$(ls $PWD/*.snap | head -1)" >> "$GITHUB_OUTPUT"
       - name: Install and smoke test
         run: |
           sudo snap install --dangerous "${{ steps.build.outputs.snap }}"
@@ -122,23 +136,13 @@ jobs:
           curl -fsS http://127.0.0.1:8765/ | head -c 120
           echo
           kill "$(cat /tmp/tg.pid)" || true
-      - name: Native window test under Xvfb (screenshot, clean stop)
+      - name: Real window checks on the installed snap (xcb, broken Wayland, stale instance)
         run: |
-          sudo apt-get install -y xvfb xdotool imagemagick x11-utils
-          xvfb-run -a -s "-screen 0 1280x960x24" bash -c '
-            tuneget --port 8765 > /tmp/win.log 2>&1 &
-            PID=$!
-            sleep 15
-            echo "--- window search:"; xdotool search --name "Tuneget" || echo "NO WINDOW"
-            xdotool search --name "Tuneget" | head -1 | xargs -r xwininfo -id | head -12
-            import -window root /tmp/window.png
-            kill -TERM $PID
-            for i in $(seq 1 15); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-            kill -0 $PID 2>/dev/null && echo "STILL RUNNING AFTER TERM" || echo "process exited cleanly"
-            curl -fsS --max-time 2 http://127.0.0.1:8765/ >/dev/null 2>&1 && echo "SERVER STILL UP" || echo "server stopped"
-          '
-          cat /tmp/win.log | tail -20
-          xdotool --version >/dev/null; test -s /tmp/window.png
+          sudo apt-get install -y xvfb xdotool imagemagick x11-utils curl
+          xvfb-run -a -s "-screen 0 1280x960x24" bash scripts/ci-window.sh tuneget 2>&1 | tee /tmp/snap-window.log
+          test "${PIPESTATUS[0]}" = 0
+          tail -3 /tmp/snap-window.log | grep -q "ALL WINDOW CHECKS PASSED"
+          test -s /tmp/window.png
       - name: Upload window screenshot
         uses: actions/upload-artifact@v4
         with:

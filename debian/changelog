@@ -1,3 +1,15 @@
+tuneget (1.2.4-0ubuntu1) noble; urgency=medium
+
+  * The window now opens on Wayland and on machines with a broken GPU
+    stack: the launcher tries X11 (XWayland), Wayland and software
+    rendering in turn, with Chromium shared memory kept out of /dev/shm.
+  * A leftover Tuneget+ with no window no longer blocks a launch: it is
+    stopped and replaced by a fresh window (an instance with running
+    downloads is kept).
+  * The launch error log now records why each window attempt failed.
+
+ -- Mohamed Nasser <mohamed.bn.nasser2001@gmail.com>  Tue, 01 Dec 2026 18:10:00 +0200
+
 tuneget (1.2.3-0ubuntu1) noble; urgency=medium
 
   * Snap: the native window did not open (the Qt WebEngine library

@@ -120,6 +120,19 @@ class H(BaseHTTPRequestHandler):
 
     def _route(self, d):
         p, S = self.path, self._send
+        if p == "/api/quit":    # a newer launcher replaces this instance
+            S(200, {"ok": True})
+            def _bye():
+                time.sleep(0.3)
+                try:
+                    MGR.cancel()
+                except Exception:
+                    pass
+                from . import desktop as _d
+                _d.reap_children()
+                os._exit(0)
+            threading.Thread(target=_bye, daemon=True).start()
+            return
         if p == "/api/add":
             opts = {k: d[k] for k in ("format_id", "subs", "split_chapters", "ratelimit_kbps", "run_at", "force",
                                      "playlist_items", "min_duration", "max_duration", "title_filter",
@@ -320,6 +333,84 @@ def _is_tuneget_running(port):
         return False
 
 
+def _port_free(port):
+    import socket
+    sk = socket.socket()
+    try:
+        sk.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)   # same as the server: ignore TIME_WAIT
+        sk.bind(("127.0.0.1", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        sk.close()
+
+
+def _pids_on_port(port):
+    """Pids that listen on 127.0.0.1:port (Linux /proc); empty elsewhere."""
+    inodes = set()
+    for f in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(f) as fh:
+                next(fh)
+                for line in fh:
+                    c = line.split()
+                    if c[3] == "0A" and int(c[1].rsplit(":", 1)[1], 16) == port:
+                        inodes.add(c[9])
+        except (OSError, StopIteration, ValueError, IndexError):
+            continue
+    pids = []
+    if inodes:
+        for name in os.listdir("/proc"):
+            if not name.isdigit():
+                continue
+            try:
+                for fd in os.listdir("/proc/%s/fd" % name):
+                    try:
+                        if os.readlink("/proc/%s/fd/%s" % (name, fd)).strip("socket:[]") in inodes:
+                            pids.append(int(name))
+                            break
+                    except OSError:
+                        continue
+            except OSError:
+                continue
+    return pids
+
+
+def _replace_instance(port):
+    """Stop the Tuneget+ already serving on port (a stale one with no window, or an idle
+    one) so a fresh one can take over. True when the port is free afterwards."""
+    import signal
+    url = f"http://127.0.0.1:{port}"
+    try:
+        import urllib.request
+        rq = urllib.request.Request(url + "/api/quit", data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+        urllib.request.urlopen(rq, timeout=3).read()
+    except Exception:
+        pass   # an older version has no /api/quit: fall through to the process lookup
+    for _ in range(20):
+        if _port_free(port):
+            return True
+        time.sleep(0.25)
+    me = os.getpid()
+    for sig in (signal.SIGTERM, getattr(signal, "SIGKILL", signal.SIGTERM)):
+        for pid in _pids_on_port(port):
+            if pid == me:
+                continue
+            try:
+                with open("/proc/%d/cmdline" % pid, "rb") as fh:
+                    if b"tuneget" not in fh.read():
+                        continue   # never kill an unrelated program
+                os.kill(pid, sig)
+            except OSError:
+                continue
+        for _ in range(12):
+            if _port_free(port):
+                return True
+            time.sleep(0.25)
+    return _port_free(port)
+
+
 PREVIEWS = {}
 
 
@@ -332,8 +423,14 @@ def serve(port=8765, open_browser=True, allow_browser=False):
             raise
         url = f"http://127.0.0.1:{port}"
         if _is_tuneget_running(port):
-            # Never crash on a second launch: reuse the running instance.
-            print(f"{APP_NAME} is already running at {url}; opening its window.")
+            from . import desktop as _dk
+            if open_browser and not _dk._active_downloads(url):
+                # a leftover instance (often with no window) must never block a launch: replace it
+                print(f"{APP_NAME} was already running at {url} without downloads; replacing it with a fresh window.")
+                if _replace_instance(port):
+                    return serve(port, open_browser, allow_browser)
+            # downloads are running there (or it could not be stopped): open another window on that instance
+            print(f"{APP_NAME} is already running at {url}; opening a window on it.")
             if open_browser:
                 from . import desktop
                 if desktop.run(url, lambda: None):   # the other server stays alive
@@ -341,7 +438,7 @@ def serve(port=8765, open_browser=True, allow_browser=False):
                 if allow_browser:
                     open_window(url)
                     return 0
-                desktop.show_failure("Tuneget+ could not open its window (no display or Qt WebEngine failed to load). Run it from a terminal to see the reason, or use --browser.")
+                desktop.show_failure("Tuneget+ could not open its window (no display or Qt WebEngine failed to load).")
                 return 2
             return 0
         # another program owns the port: take a free one instead of crashing
@@ -390,7 +487,7 @@ def serve(port=8765, open_browser=True, allow_browser=False):
         os._exit(0)   # nothing may keep the app running after its window is gone
     # no native window available (no display or PyQt6 missing)
     if not allow_browser:
-        desktop.show_failure("Tuneget+ could not open its window (no display or Qt WebEngine failed to load). Run it from a terminal to see the reason, or use --browser.")
+        desktop.show_failure("Tuneget+ could not open its window (no display or Qt WebEngine failed to load).")
         stop()
         server.join(timeout=5)
         return 2
@@ -398,6 +495,7 @@ def serve(port=8765, open_browser=True, allow_browser=False):
     try:
         while not done.is_set():
             done.wait(0.5)
+        pass
     except KeyboardInterrupt:
         pass
     stop()
