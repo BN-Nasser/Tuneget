@@ -1,3 +1,13 @@
+tuneget (1.2.1-0ubuntu1) noble; urgency=medium
+
+  * Tuneget+ 1.2.1: a second launch now opens the running app's window
+    instead of crashing with "Address already in use"; when the port is
+    used by another program, a free port is used instead of crashing; a
+    missing native window is announced with the exact fix instead of a
+    silent browser tab (--browser asks for the browser explicitly).
+
+ -- Mohamed Nasser <mohamed.bn.nasser2001@gmail.com>  Tue, 01 Dec 2026 13:00:00 +0200
+
 tuneget (1.2.0-0ubuntu1) noble; urgency=medium
 
   * Tuneget+ 1.2.0: opens as a real desktop program (its own window, icon
