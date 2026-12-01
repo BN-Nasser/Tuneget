@@ -6,7 +6,20 @@ from .store import Store
 VIDEO_QUALITIES = ["best", "2160", "1440", "1080", "720", "480", "360", "240"]
 AUDIO_FORMATS = ["mp3", "m4a", "opus", "best"]
 AUDIO_BITRATES = ["320", "256", "192", "128"]
-HAS_FFMPEG = shutil.which("ffmpeg") is not None
+def _find_ffmpeg():
+    """System ffmpeg first; for pip installs fall back to the bundled imageio-ffmpeg binary."""
+    p = shutil.which("ffmpeg")
+    if p:
+        return p
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
+FFMPEG_BIN = _find_ffmpeg()
+HAS_FFMPEG = FFMPEG_BIN is not None
 HAS_ARIA2C = shutil.which("aria2c") is not None
 SB_API = "https://sponsor.ajay.app"
 SB_DEFAULT_CATS = ["sponsor", "intro", "outro", "selfpromo", "interaction"]
@@ -43,7 +56,7 @@ NAME_TEMPLATES = {
     "uploader_title": "%(uploader)s - %(title)s.%(ext)s",
     "date_title": "%(upload_date)s - %(title)s.%(ext)s",
 }
-SETTINGS = {"cookies_file": None, "cookies_browser": None, "ratelimit": None, "embed": True,
+SETTINGS = {"cookies_file": None, "cookies_browser": None, "ratelimit": None, "embed": True, "outdir": None,
             "chapters": True, "skip_known": True,
             "sponsorblock": "off", "sb_cats": list(SB_DEFAULT_CATS),
             "downloader": "auto", "concurrent_fragments": 4, "container": "mp4",
@@ -54,7 +67,7 @@ SETTINGS = {"cookies_file": None, "cookies_browser": None, "ratelimit": None, "e
             "download_archive": False, "live_from_start": False,
             "geo_bypass_country": None, "restrict_filenames": False, "set_mtime": True, "user_agent": None, "referer": None, "headers": None,
             "templates": {}}
-_PERSISTENT_SETTINGS = ("cookies_file", "cookies_browser", "ratelimit", "embed", "chapters",
+_PERSISTENT_SETTINGS = ("cookies_file", "cookies_browser", "ratelimit", "embed", "outdir", "chapters",
                         "skip_known", "sponsorblock", "sb_cats", "downloader", "concurrent_fragments",
                         "container", "format_sort", "sleep_interval", "name_template", "write_meta",
                         "load_aware", "proxy", "po_token", "player_clients", "impersonate",
@@ -63,6 +76,11 @@ _PERSISTENT_SETTINGS = ("cookies_file", "cookies_browser", "ratelimit", "embed",
 
 
 def default_dir():
+    # A folder chosen in the app (main screen or Settings) wins and is remembered.
+    custom = (SETTINGS.get("outdir") or "").strip()
+    if custom:
+        os.makedirs(custom, exist_ok=True)
+        return custom
     # Inside a snap, $HOME points at the snap's private dir; SNAP_REAL_HOME is the
     # user's real home, so downloads land in the real Downloads folder.
     home = os.environ.get("SNAP_REAL_HOME") or os.path.expanduser("~")
@@ -167,6 +185,8 @@ def _base_opts(client=None):
          "socket_timeout": 30, "trim_file_name": 200,
          "retry_sleep_functions": {"http": _backoff, "fragment": _backoff, "file_access": _backoff, "extractor": _backoff},
          "extractor_retries": 5}
+    if FFMPEG_BIN:
+        o["ffmpeg_location"] = FFMPEG_BIN
     if SETTINGS.get("sleep_interval"):
         o["sleep_interval"] = SETTINGS["sleep_interval"]
         o["max_sleep_interval"] = max(5, int(SETTINGS["sleep_interval"]) * 5)
@@ -513,7 +533,7 @@ def _po_provider():
 
 
 def diagnostics():
-    d = {"yt_dlp": yt_dlp.version.__version__, "ffmpeg": bool(shutil.which("ffmpeg")), "node": bool(shutil.which("node")),
+    d = {"yt_dlp": yt_dlp.version.__version__, "ffmpeg": bool(FFMPEG_BIN), "node": bool(shutil.which("node")),
          "nvenc": False, "vaapi": False, "spotdl": None,
          "aria2c": HAS_ARIA2C, "aria2c_version": _aria2c_version(),
          "sponsorblock": False, "player_clients": [_client_name(c) for c in client_chain()],
@@ -522,7 +542,7 @@ def diagnostics():
          "ytdlp_latest": None, "ytdlp_update": False}
     if d["ffmpeg"]:
         try:
-            t = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=10).stdout.lower()
+            t = subprocess.run([FFMPEG_BIN or "ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=10).stdout.lower()
             d["nvenc"] = "nvenc" in t and bool(shutil.which("nvidia-smi"))
             d["vaapi"] = "vaapi" in t and os.path.exists("/dev/dri")
         except Exception:
@@ -1040,6 +1060,17 @@ class Manager:
             j.attempts = 0
             self.q.put(j)
         self._persist()
+
+    def retry_failed(self):
+        n = 0
+        for j in list(self.jobs):
+            if j.state == "error":
+                j.cancel, j.paused, j.state, j.pct, j.error = False, False, "queued", 0, ""
+                j.attempts = 0
+                self.q.put(j)
+                n += 1
+        self._persist()
+        return n
 
     def clear_finished(self):
         with self.lock:

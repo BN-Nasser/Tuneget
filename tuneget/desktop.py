@@ -13,6 +13,8 @@ from . import APP_NAME
 
 _WIDTH, _HEIGHT = 1100, 860
 
+PICK_DIR = None  # set while a native window is up; /api/pick uses it for the folder dialog
+
 
 def _icon_path():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "icon.png")
@@ -61,6 +63,26 @@ def _window(url, on_close):
         if hasattr(signal, "SIGTERM"):
             signal.signal(signal.SIGTERM, lambda *a: app.quit())
         tick = QTimer(); tick.timeout.connect(lambda: None); tick.start(200)  # lets Python see signals
+        pick_dir = os.environ.get("TG_PICK_DIR")
+        if pick_dir:
+            from PyQt6.QtWidgets import QFileDialog
+
+            def _poll_pick():
+                req = os.path.join(pick_dir, "request")
+                if not os.path.exists(req):
+                    return
+                try:
+                    os.remove(req)
+                except OSError:
+                    return
+                try:
+                    start = open(os.path.join(pick_dir, "start")).read().strip() or os.path.expanduser("~")
+                except OSError:
+                    start = os.path.expanduser("~")
+                path = QFileDialog.getExistingDirectory(view, APP_NAME + " - choose download folder", start)
+                with open(os.path.join(pick_dir, "response"), "w") as fh:
+                    fh.write(path or "")
+            tick.timeout.connect(_poll_pick)
         view.load(QUrl(url))
         view.show()
         app.exec()
@@ -85,7 +107,11 @@ def run(url, on_close):
     """
     import subprocess
     import sys
+    import tempfile
     import time
+    global PICK_DIR
+    PICK_DIR = tempfile.mkdtemp(prefix="tuneget-pick-")
+    env = dict(os.environ, TG_PICK_DIR=PICK_DIR)
     if getattr(sys, "frozen", False):
         cmd = [sys.executable, "--tg-window", url]
     else:
@@ -94,7 +120,7 @@ def run(url, on_close):
     started = time.time()
     stopping = []
     try:
-        child = subprocess.Popen(cmd)
+        child = subprocess.Popen(cmd, env=env)
 
         def _stop(*_a):
             stopping.append(1)

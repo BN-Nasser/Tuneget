@@ -202,6 +202,38 @@ class H(BaseHTTPRequestHandler):
             MGR.resume(d["id"]); return S(200, {})
         if p == "/api/retry":
             MGR.retry(d["id"]); return S(200, {})
+        if p == "/api/retry-failed":
+            return S(200, {"retried": MGR.retry_failed()})
+        if p == "/api/mkdir":
+            base = d.get("base") or core.default_dir()
+            name = "".join(c for c in str(d.get("name") or "").strip() if c not in "/\\").strip().strip(".")
+            if not name:
+                return S(400, {"error": "bad folder name"})
+            path = os.path.join(base, name)
+            os.makedirs(path, exist_ok=True)
+            return S(200, {"folder": path})
+        if p == "/api/pick":
+            from . import desktop as _dk
+            pdir = getattr(_dk, "PICK_DIR", None)
+            if not pdir:
+                return S(200, {"folder": None, "reason": "no_window"})
+            resp = os.path.join(pdir, "response")
+            try:
+                with open(os.path.join(pdir, "start"), "w") as fh:
+                    fh.write(d.get("start") or core.default_dir())
+                if os.path.exists(resp):
+                    os.remove(resp)
+                with open(os.path.join(pdir, "request"), "w") as fh:
+                    fh.write("1")
+            except OSError:
+                return S(200, {"folder": None, "reason": "no_window"})
+            for _ in range(600):
+                if os.path.exists(resp):
+                    folder = open(resp).read().strip()
+                    os.remove(resp)
+                    return S(200, {"folder": folder or None})
+                time.sleep(0.2)
+            return S(200, {"folder": None, "reason": "timeout"})
         if p == "/api/clear":
             MGR.clear_finished(); return S(200, {})
         if p == "/api/history/clear":
